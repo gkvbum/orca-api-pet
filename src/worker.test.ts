@@ -78,6 +78,25 @@ test('shows stored balances in the left status bar on activation', async () => {
   await worker.deactivate()
 })
 
+test('uses the saved logo setting while retaining account names and failure indicators', async () => {
+  const host = mockHost({
+    settings: { showBrandLogos: true },
+    storage: {
+      accounts: [account({ target: 'codex' })],
+      last: { 'acc-1': ok(42) },
+      errors: { 'acc-1': { error: 'HTTP 500', time: '2026-12-26T00:00:00.000Z' } },
+    },
+  })
+  const worker = await mountWorker(main, { host })
+  try {
+    const update = statusBarUpdates(host).at(-1)
+    assert.equal(update.text, '\u{FDE20} 🐂：⚠ $42')
+    assert.match(update.tooltip, /Codex 🐂 · 查询失败 · 上次 \$42/)
+  } finally {
+    await worker.deactivate()
+  }
+})
+
 test('refresh queries the relay, stores the balance and updates the status bar', async () => {
   const fetchStub = stubFetch(() => ({
     status: 200,
@@ -97,6 +116,7 @@ test('refresh queries the relay, stores the balance and updates the status bar',
     assert.equal(fetchStub.calls.length, 1)
     assert.equal(fetchStub.calls[0].url, 'https://relay.example.com/v1/billing/balance')
     assert.equal(fetchStub.calls[0].init?.headers?.Authorization, 'Bearer sk-test')
+    assert.ok(worker.posts.some((post) => post.event === 'state.changed'))
     const updates = statusBarUpdates(host)
     assert.equal(updates[updates.length - 1].text, '🐂：$42')
     await worker.deactivate()
@@ -157,67 +177,6 @@ test('saves an account, keeps its key in secrets and can remove it', async () =>
     })
   )
   await worker.deactivate()
-})
-
-test('imports account metadata and last balances from API Pet without its keys', async () => {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'api-pet-import-'))
-  const dir = path.join(home, 'Library', 'Application Support', 'api-balance-pet')
-  fs.mkdirSync(dir, { recursive: true })
-  fs.writeFileSync(
-    path.join(dir, 'state.json'),
-    JSON.stringify({
-      profiles: [
-        {
-          id: 'old-1',
-          name: '🐂',
-          provider: 'openai',
-          baseUrl: 'https://apinebula.ai/',
-          currency: 'USD',
-          threshold: 50,
-          monitored: true,
-          secret: 'djEwSECRETSECRET',
-        },
-      ],
-      last: {
-        'old-1': {
-          kind: 'ok',
-          balance: 88.8,
-          currency: 'USD',
-          detail: 'hard_limit_usd - total_usage / 100',
-          http: '200/200',
-          latency: 3,
-          time: '2026-12-25T00:00:00.000Z',
-        },
-      },
-    })
-  )
-  const originalHome = process.env.HOME
-  process.env.HOME = home
-  try {
-    const host = mockHost({
-      storage: { accounts: [] },
-    })
-    const worker = await mountWorker(main, { host })
-    const result = await worker.request('accounts.importFromApiPet')
-    assert.equal(result.imported, 1)
-    assert.match(result.message, /填写 API Key/)
-    const state = await worker.request('state.get')
-    assert.equal(state.accounts.length, 1)
-    assert.equal(state.accounts[0].name, '🐂')
-    assert.equal(state.accounts[0].provider, 'openai')
-    assert.equal(state.accounts[0].hasKey, false)
-    assert.equal(state.last[state.accounts[0].id].balance, 88.8)
-    assert.deepEqual(host.data().secrets, {})
-
-    const again = await worker.request('accounts.importFromApiPet')
-    assert.equal(again.imported, 0)
-    assert.equal(again.skipped, 1)
-    await worker.deactivate()
-  } finally {
-    if (originalHome === undefined) delete process.env.HOME
-    else process.env.HOME = originalHome
-    fs.rmSync(home, { recursive: true, force: true })
-  }
 })
 
 function withTempHome(run: (home: string) => Promise<void>): Promise<void> {
@@ -624,7 +583,7 @@ test('notifies once when the balance drops to the threshold and the command star
     })
     const worker = await mountWorker(main, { host })
     const said = await worker.command('apipet.refresh')
-    assert.equal(said, '余量哨兵正在刷新余额…')
+    assert.equal(said, '子弹匣 · MagKit 正在刷新余额…')
     // Waits for the round the command started.
     const state = await worker.request('refresh.all')
     assert.equal(state.last['acc-1'].balance, 3.2)

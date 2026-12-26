@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="./panel.css" />
+    <title>子弹匣 · MagKit</title>
+  </head>
+  <body>
+    <main>
+      <header>
+        <img src="../assets/kit/magkit.png" alt="" width="44" height="44" />
+        <div class="brand">
+          <h1>子弹匣 · MagKit</h1>
+          <small id="schedule"></small>
+        </div>
+        <button id="add" type="button" hidden aria-label="添加代理" data-tip="添加代理">
+          <img src="../assets/kit/case.png" alt="" width="36" />
+        </button>
+      </header>
+      <div id="alerts" role="alert"></div>
+      <div id="notice" role="status">正在加载账户…</div>
+      <button type="button" id="retry" hidden>重试</button>
+      <section id="overview" hidden>
+        <div id="active" aria-label="上膛状态"></div>
+        <div id="cards"></div>
+      </section>
+      <form id="editor" hidden>
+        <fieldset>
+          <div class="row">
+            <h2 id="editor-title">添加账户</h2>
+            <button type="button" class="icon" id="close" aria-label="关闭">×</button>
+          </div>
+          <h3>账户与接口</h3>
+          <div class="fields">
+            <label
+              >账户名称<input name="name" maxlength="80" placeholder="例如：主力账号" required
+            /></label>
+            <label>接口类型<select name="provider"></select></label>
+            <label>API 地址<input name="baseUrl" type="url" required spellcheck="false" /></label>
+            <label
+              >API Key<input name="apiKey" type="password" autocomplete="new-password"
+            /></label>
+          </div>
+          <div class="fields" id="custom">
+            <label>余额接口路径<input name="customPath" placeholder="/v1/billing/balance" /></label>
+            <label>JSON 路径<input name="jsonPath" placeholder="data.balance" /></label>
+            <label>鉴权方式<select name="authMode"></select></label>
+          </div>
+          <h3>模型配置</h3>
+          <label>AI 类型<select name="target"></select></label>
+          <div class="fields" id="claude">
+            <label>Sonnet 模型<select name="claudeSonnet"></select></label>
+            <label>Opus 模型<select name="claudeOpus"></select></label>
+            <label>Fable 模型<select name="claudeFable"></select></label>
+            <label>Haiku 模型<select name="claudeHaiku"></select></label>
+          </div>
+          <div class="fields" id="codex">
+            <label>Codex 模型<select name="codexModel"></select></label>
+            <label>Codex 审查模型<select name="codexReviewModel"></select></label>
+          </div>
+          <p id="config-hint"></p>
+          <h3>余额与放哨</h3>
+          <div class="fields">
+            <label>展示币种<select name="currency"></select></label>
+            <label>最后一颗子弹<input type="number" min="0" step="any" name="threshold" /></label>
+            <label
+              >刷新间隔（分钟）<input type="number" min="1" max="1440" name="refreshMinutes"
+            /></label>
+            <label class="check"><input name="monitored" type="checkbox" />开启放哨</label>
+          </div>
+          <p>刷新间隔适用于所有放哨中的账户。账户预警金额不能降低全局预警线。</p>
+          <div class="row actions">
+            <button type="button" id="remove" class="danger">删除账户</button>
+            <button type="button" id="cancel">取消</button>
+            <button type="submit" id="save" class="primary">保存</button>
+          </div>
+        </fieldset>
+      </form>
+    </main>
+    <dialog aria-labelledby="question">
+      <h2 id="question"></h2>
+      <p id="details"></p>
+      <form method="dialog" class="row actions">
+        <button value="cancel" autofocus>取消</button>
+        <button value="ok" id="confirm"></button>
+      </form>
+    </dialog>
+    <div id="tooltip" role="tooltip" hidden></div>
+    <script type="module" src="./panel.ts"></script>
+  </body>
+</html>

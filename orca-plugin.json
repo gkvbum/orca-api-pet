@@ -1,10 +1,11 @@
 {
   "manifestVersion": 2,
   "id": "api-pet",
-  "name": "余量哨兵",
-  "version": "1.1.2",
+  "name": "子弹匣 · MagKit",
+  "version": "1.2.0",
   "license": "MIT",
-  "description": "在 Orca 状态栏查看多个 API 账户的余额，定时刷新并接收低余额提醒。支持切换 Claude Code 和 Codex 代理。",
+  "icon": "assets/kit/magkit.png",
+  "description": "在状态栏查看多个 API 账户的余额，余额偏低时收到提醒。在侧栏分别切换 Claude Code 和 Codex 代理。",
   "engines": {
     "orca": ">=1.4.300"
   },
@@ -12,26 +13,35 @@
   "pluginApi": 1,
   "main": "src/worker.ts",
   "contributes": {
+    "fonts": [
+      {
+        "family": "Sentinel Marks",
+        "faces": [{ "path": "assets/sentinel-marks.woff" }]
+      }
+    ],
     "panels": [
       {
         "id": "api-pet",
-        "title": "余量哨兵",
-        "icon": "gauge",
-        "entry": "src/panel.tsx",
-        "ui": "components"
+        "title": "子弹匣 · MagKit",
+        "icon": {
+          "mode": "fill",
+          "path": "M2 5 L9 4 L11 20 L4 21 Z M3 2 L8 1 L8.5 3 L3.5 4 Z M14 4 L22 6 Q21 16 17 22 L10.8 20 Q13.8 12 14 4 Z M15 1 L21 2.5 L21 4.5 L15 3 Z"
+        },
+        "entry": "src/panel.html",
+        "ui": "html"
       }
     ],
     "commands": [
       {
         "id": "apipet.refresh",
-        "title": "余量哨兵 · 立即查询余额"
+        "title": "子弹匣 · MagKit｜刷新余额"
       }
     ],
     "statusBarItems": [
       {
         "id": "balances",
-        "text": "余量哨兵",
-        "tooltip": "余量哨兵 · 查看账户余额",
+        "text": "子弹匣 · MagKit",
+        "tooltip": "子弹匣 · MagKit｜点击刷新余额",
         "alignment": "left",
         "command": "apipet.refresh"
       }
@@ -49,7 +59,7 @@
       {
         "key": "autoRefresh",
         "title": "启用定时刷新",
-        "description": "关闭后只在点击状态栏项或面板里的刷新按钮时查询。",
+        "description": "关闭后可点击左下角状态栏余额，手动刷新放哨中的账户。",
         "type": "boolean",
         "default": true
       },
@@ -71,9 +81,16 @@
       {
         "key": "showAccountNames",
         "title": "状态栏显示账户名称",
-        "description": "多个账户时在余额前显示名称；关闭或超出长度限制后只显示余额。",
+        "description": "在余额前显示账户名称。关闭或超出长度限制后仍保留品牌标记。",
         "type": "boolean",
         "default": true
+      },
+      {
+        "key": "showBrandLogos",
+        "title": "状态栏显示品牌 Logo",
+        "description": "显示品牌和余额子弹。请先在「外观 → 界面字体」末尾加英文逗号，再追加带插件标识的 Sentinel Marks 字体全名。若出现方框，关闭即可恢复文字。",
+        "type": "boolean",
+        "default": false
       }
     ]
   },

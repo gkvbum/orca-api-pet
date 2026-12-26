@@ -21,7 +21,10 @@ export function currencySymbol(currency: string | undefined): string {
 }
 
 export function truncate(text: string, max: number): string {
-  return text.length > max ? text.slice(0, Math.max(0, max - 1)) + '…' : text
+  if (text.length <= max) return text
+  // Keep Orca's UTF-16 length limit without splitting a logo or an emoji.
+  const prefix = text.slice(0, Math.max(0, max - 1))
+  return prefix.replace(/[\uD800-\uDBFF]$/, '') + '…'
 }
 
 export function displayName(account: Pick<Account, 'name'>): string {
@@ -32,8 +35,27 @@ export function displayName(account: Pick<Account, 'name'>): string {
   )
 }
 
-function targetName(account: Pick<Account, 'target'>): string {
-  return account.target === 'claude' ? 'Claude' : account.target === 'codex' ? 'Codex' : ''
+// Private-use glyphs in assets/sentinel-marks.woff. Tooltips always use names.
+const brandLogos = { codex: '\u{FDE20}', claude: '\u{FDE21}' }
+const cartridge = '\u{FDE22}'
+export const ROUND_VALUE = 50
+export const RACK_SIZE = 10
+
+export function roundCount(balance: number | undefined): number | null {
+  if (balance === undefined || !Number.isFinite(balance)) return null
+  return Math.max(0, Math.floor(balance / ROUND_VALUE))
+}
+
+function roundMarks(count: number | null, compact: boolean): string {
+  if (!count) return ''
+  if (count > RACK_SIZE || (compact && count > 2)) return ` ${cartridge}×${count}`
+  return ' ' + cartridge.repeat(count)
+}
+
+function targetName({ target }: Pick<Account, 'target'>, useLogo = false): string {
+  if (target !== 'claude' && target !== 'codex') return ''
+  if (useLogo) return brandLogos[target]
+  return target === 'claude' ? 'Claude' : 'Codex'
 }
 
 export type AccountStatus = {
@@ -100,7 +122,7 @@ export function describeStatusBar(
 ): StatusBarView {
   const monitored = accounts.filter((account) => account.monitored)
   if (monitored.length === 0) {
-    return { text: '余量哨兵', tooltip: '未选择监控账户', tone: 'neutral', visible: false }
+    return { text: '子弹匣 · MagKit', tooltip: '未选择监控账户', tone: 'neutral', visible: false }
   }
 
   const showNames = settings.showAccountNames !== false
@@ -108,20 +130,29 @@ export function describeStatusBar(
     describeAccount(account, last[account.id], errors[account.id], queryingId, showNames, settings)
   )
   // Orca only accepts plain text here. Share a label across adjacent accounts in display order.
-  function formatGroups(withNames: boolean): string {
+  function formatGroups(withNames: boolean, marks: 'full' | 'compact' | 'none'): string {
     const groups: string[] = []
     let previous = ''
     statuses.forEach((status, index) => {
-      const label = targetName(monitored[index])
-      const value = withNames ? status.title : (status.failed ? '⚠ ' : '') + status.balanceText
+      const label = targetName(monitored[index], settings.showBrandLogos)
+      let value = withNames ? status.title : (status.failed ? '⚠ ' : '') + status.balanceText
+      if (marks !== 'none' && status.hasBalance && !status.failed) {
+        const count = roundCount(last[monitored[index].id].balance)
+        value += roundMarks(count, marks === 'compact')
+      }
       if (label && label === previous) groups[groups.length - 1] += ` / ${value}`
       else groups.push(label ? `${label} ${value}` : value)
       previous = label
     })
     return groups.join(' · ')
   }
-  const full = formatGroups(showNames)
-  const text = full.length > 64 ? truncate(formatGroups(false), 64) : full
+  // Drop decorative marks before dropping a name or cutting off a balance.
+  let text = formatGroups(showNames, settings.showBrandLogos ? 'full' : 'none')
+  if (text.length > 64 && settings.showBrandLogos) {
+    text = formatGroups(showNames, 'compact')
+    if (text.length > 64) text = formatGroups(showNames, 'none')
+  }
+  if (text.length > 64) text = truncate(formatGroups(false, 'none'), 64)
 
   // Keep the default grey-white colour: red and warning tones made balances harder to read.
   const tone: StatusBarTone = 'neutral'

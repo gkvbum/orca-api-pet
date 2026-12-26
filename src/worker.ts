@@ -2,9 +2,6 @@
 // queries balances on a timer, and drives the left status bar item.
 import type { OrcaWorkerApi } from 'orca/worker'
 import { randomUUID } from 'node:crypto'
-import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
 import { applyAccountConfig, configPaths, disableAccountConfig } from './config-targets'
 import { PRESETS, queryBalance } from './queries'
 import { describeStatusBar, effectiveThreshold } from './status'
@@ -19,7 +16,6 @@ import type {
   ClaudeModelMap,
   CodingTarget,
   CurrencyCode,
-  ImportResult,
   ProviderId,
   QueryError,
   Settings,
@@ -52,6 +48,7 @@ const DEFAULT_SETTINGS: Settings = {
   threshold: 5,
   notifications: true,
   showAccountNames: true,
+  showBrandLogos: false,
 }
 
 let cleanup: (() => void) | null = null
@@ -128,6 +125,7 @@ function normalizeSettings(raw: unknown): Settings {
         : DEFAULT_SETTINGS.threshold,
     notifications: r.notifications !== false,
     showAccountNames: r.showAccountNames !== false,
+    showBrandLogos: r.showBrandLogos === true,
   }
 }
 
@@ -202,30 +200,6 @@ function normalizeErrors(raw: unknown): Record<string, QueryError> {
     }
   }
   return out
-}
-
-function apiPetStatePath(): string {
-  if (process.platform === 'darwin') {
-    return path.join(
-      os.homedir(),
-      'Library',
-      'Application Support',
-      'api-balance-pet',
-      'state.json'
-    )
-  }
-  if (process.platform === 'win32') {
-    return path.join(
-      process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'),
-      'api-balance-pet',
-      'state.json'
-    )
-  }
-  return path.join(
-    process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'),
-    'api-balance-pet',
-    'state.json'
-  )
 }
 
 export default async function activate(orca: OrcaWorkerApi): Promise<void> {
@@ -337,7 +311,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       if (settings.notifications) {
         void orca.host
           .call('notifications.show', {
-            title: '余量哨兵 · 余额不足',
+            title: '子弹匣 · MagKit｜余额偏低',
             body: `${account.name} 当前余额 ${Number(result.balance).toFixed(2)} ${result.currency}，预警阈值 ${limit}`,
           })
           .catch((error: unknown) => orca.log(`notifications.show failed: ${errorMessage(error)}`))
@@ -638,92 +612,6 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     }
   }
 
-  async function importFromApiPet(): Promise<ImportResult> {
-    const file = apiPetStatePath()
-    let raw: unknown
-    try {
-      raw = JSON.parse(await fs.promises.readFile(file, 'utf8'))
-    } catch {
-      return {
-        imported: 0,
-        skipped: 0,
-        total: 0,
-        path: file,
-        message: `未找到 API Pet 账户数据（${file}）。`,
-      }
-    }
-    const root = asRecord(raw)
-    const rawProfiles: unknown[] = Array.isArray(root.profiles) ? root.profiles : []
-    const rawLast = asRecord(root.last)
-    const nextAccounts = [...accounts]
-    const nextLast = { ...last }
-    let imported = 0
-    let skipped = 0
-
-    for (const item of rawProfiles) {
-      // Whitelisted metadata only: the `secret` field API Pet stores is never read.
-      const r = asRecord(item)
-      const provider = PROVIDERS.includes(r.provider as ProviderId)
-        ? (r.provider as ProviderId)
-        : null
-      const name = typeof r.name === 'string' ? r.name.trim().slice(0, 80) : ''
-      const baseUrl = typeof r.baseUrl === 'string' ? r.baseUrl.trim() : ''
-      if (!provider || !name || !baseUrl) {
-        skipped++
-        continue
-      }
-      if (nextAccounts.some((account) => account.name === name && account.baseUrl === baseUrl)) {
-        skipped++
-        continue
-      }
-      const account: Account = {
-        id: randomUUID(),
-        name,
-        provider,
-        baseUrl,
-        currency: r.currency === 'CNY' ? 'CNY' : 'USD',
-        threshold: validThreshold(r.threshold),
-        monitored: r.monitored !== false,
-      }
-      if (provider === 'custom' || provider === 'apinebula') {
-        account.customPath = typeof r.customPath === 'string' ? r.customPath : ''
-        account.jsonPath = typeof r.jsonPath === 'string' ? r.jsonPath : 'data.balance'
-        account.authMode = normalizeAuthMode(r.authMode)
-      }
-      const oldId = typeof r.id === 'string' ? r.id : ''
-      const old = asRecord(rawLast[oldId])
-      const oldBalance = Number(old.balance)
-      if (oldId && old.kind === 'ok' && Number.isFinite(oldBalance)) {
-        nextLast[account.id] = {
-          kind: 'ok',
-          balance: oldBalance,
-          currency: typeof old.currency === 'string' ? old.currency : account.currency,
-          detail: typeof old.detail === 'string' ? old.detail : '',
-          http: typeof old.http === 'string' ? old.http : '',
-          latency: Number.isFinite(Number(old.latency)) ? Number(old.latency) : 0,
-          time: typeof old.time === 'string' ? old.time : new Date().toISOString(),
-        }
-      }
-      nextAccounts.push(account)
-      imported++
-    }
-
-    accounts = nextAccounts
-    last = nextLast
-    await persistAccounts()
-    await persistResults()
-    postState()
-
-    const total = rawProfiles.length
-    const message =
-      total === 0
-        ? `API Pet 中没有账户数据（${file}）。`
-        : imported > 0
-          ? `已从 API Pet 导入 ${imported} 个账户，请在下方为它们填写 API Key。`
-          : `没有新的账户可导入（${skipped} 个已存在或无效）。`
-    return { imported, skipped, total, path: file, message }
-  }
-
   // Multiple panel requests can overlap. Serialize writes to the shared activeProviders map.
   let pendingConfig = Promise.resolve()
   function updateConfig(change: () => Promise<void>): Promise<AppState> {
@@ -775,7 +663,6 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
 
   orca.panels.handle('config.apply', ({ id }) => changeProxy(id, true))
   orca.panels.handle('config.disable', ({ id }) => changeProxy(id, false))
-  orca.panels.handle('accounts.importFromApiPet', async () => importFromApiPet())
   orca.panels.handle('refresh.all', async () => {
     await startRound()
     return snapshot()
@@ -787,7 +674,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
 
   orca.commands.register(REFRESH_COMMAND, () => {
     void startRound()
-    return '余量哨兵正在刷新余额…'
+    return '子弹匣 · MagKit 正在刷新余额…'
   })
 
   settingsSub = orca.settings.onDidChange(() => {

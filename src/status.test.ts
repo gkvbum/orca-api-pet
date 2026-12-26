@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { describeStatusBar, effectiveThreshold } from './status'
+import { describeStatusBar, effectiveThreshold, roundCount, truncate } from './status'
 import type { Account, BalanceOk, Settings } from './protocol'
 
 const settings: Settings = {
@@ -8,6 +8,7 @@ const settings: Settings = {
   threshold: 5,
   notifications: true,
   showAccountNames: true,
+  showBrandLogos: false,
 }
 
 const account = (over: Partial<Account> = {}): Account => ({
@@ -121,6 +122,60 @@ test('uses brand names once per consecutive group when account names are hidden'
   )
   assert.equal(view.text, 'Codex $1 · Claude $2 / $3')
   assert.match(view.tooltip, /Claude A · 已连接 · \$3/)
+})
+
+test('uses a single logo per adjacent group and keeps brand names in the tooltip', () => {
+  const accounts = [
+    account({ id: 'a', target: 'codex' }),
+    account({ id: 'b', target: 'claude' }),
+    account({ id: 'c', target: 'claude' }),
+    account({ id: 'd', target: null }),
+  ]
+  const view = describeStatusBar(
+    accounts,
+    { a: ok(1), b: ok(2), c: ok(3), d: ok(4) },
+    {},
+    null,
+    { ...settings, showAccountNames: false, showBrandLogos: true }
+  )
+  assert.equal(view.text, '\u{FDE20} $1 · \u{FDE21} $2 / $3 · $4')
+  assert.match(view.tooltip, /Codex A · 已连接 · \$1/)
+  assert.match(view.tooltip, /Claude A · 已连接 · \$3/)
+})
+
+test('counts complete rounds without turning missing or invalid data into an empty rack', () => {
+  assert.equal(roundCount(undefined), null)
+  assert.equal(roundCount(Infinity), null)
+  assert.equal(roundCount(NaN), null)
+  assert.equal(roundCount(-1), 0)
+  assert.equal(roundCount(49.99), 0)
+  assert.equal(roundCount(50), 1)
+  assert.equal(roundCount(500), 10)
+  assert.equal(roundCount(550), 11)
+})
+
+test('renders rounds in logo mode and prioritizes balances and errors over decoration', () => {
+  const glyph = '\u{FDE22}'
+  const options = { ...settings, showAccountNames: false, showBrandLogos: true }
+  const accounts = [account({ id: 'a' }), account({ id: 'b', currency: 'CNY' })]
+  const last = { a: ok(500), b: ok(50) }
+  const full = describeStatusBar(accounts, last, {}, null, options)
+  assert.equal(full.text, `$500 ${glyph.repeat(10)} · ¥50 ${glyph}`)
+  const errors = { a: { error: 'HTTP 500', time: last.a.time } }
+  assert.equal(describeStatusBar(accounts, last, errors, null, options).text, `⚠ $500 · ¥50 ${glyph}`)
+  const large = describeStatusBar(accounts, { a: ok(550), b: ok(49.99) }, {}, null, options)
+  assert.equal(large.text, `$550 ${glyph}×11 · ¥49`)
+  const three = Array.from({ length: 3 }, () => accounts[0])
+  const compact = describeStatusBar(three, last, {}, null, options)
+  assert.equal(compact.text, Array(3).fill(`$500 ${glyph}×10`).join(' · '))
+  const six = describeStatusBar([...three, ...three], last, {}, null, options)
+  assert.equal(six.text, Array(6).fill('$500').join(' · '))
+})
+
+test('never cuts a logo in half at the status bar limit', () => {
+  const prefix = 'x'.repeat(62)
+  assert.equal(truncate(prefix + '\u{FDE21} $7', 64), prefix + '…')
+  assert.equal(truncate(prefix + '\u{FDE20}', 64), prefix + '\u{FDE20}')
 })
 
 test('keeps a neutral balance with CLI labels and status details', () => {

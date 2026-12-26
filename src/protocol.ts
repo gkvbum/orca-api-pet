@@ -1,4 +1,4 @@
-// The panel <-> worker contract, declared once: src/panel.tsx and src/worker.ts both read it.
+// The panel <-> worker contract, declared once: src/panel.ts and src/worker.ts both read it.
 
 export type ProviderId =
   | 'openai'
@@ -56,6 +56,7 @@ export type Settings = {
   threshold: number
   notifications: boolean
   showAccountNames: boolean
+  showBrandLogos: boolean
 }
 
 export type AccountView = Account & { hasKey: boolean }
@@ -92,14 +93,6 @@ export type AccountInput = {
   codexReviewModel?: string
 }
 
-export type ImportResult = {
-  imported: number
-  skipped: number
-  total: number
-  path: string
-  message: string
-}
-
 export type ApplyResult = {
   file: string
   target: CodingTarget
@@ -119,8 +112,6 @@ declare module 'orca' {
     'config.apply': { input: { id: string }; output: AppState }
     /** Clears only this target if the requested account is still active. */
     'config.disable': { input: { id: string }; output: AppState }
-    /** Copies account metadata and last balances from the API Pet desktop app; never its keys. */
-    'accounts.importFromApiPet': { output: ImportResult }
     /** Updates the plugin settings edited from the panel, e.g. the global refresh interval. */
     'settings.save': { input: { refreshMinutes?: number }; output: AppState }
     /** Queries every monitored account in order and answers when the round finishes. */
