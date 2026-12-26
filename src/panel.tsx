@@ -787,7 +787,7 @@ function renderAccountCard(
       )}
 
       <Box direction="row" align="center" gap="xs">
-        <Box grow gap="none">
+        <Box grow minWidth={128} gap="none">
           <Row align="center" gap="sm" wrap>
             <Text size="xs" muted>可用余额</Text>
             <Text
@@ -808,7 +808,7 @@ function renderAccountCard(
             )}
           </Row>
         </Box>
-        <Box width="43%" maxWidth={180} minWidth={0}>
+        <Box width="57%" maxWidth={250} minWidth={0}>
           <Image src="assets/wave.png" alt="" size="full" fit="contain" />
         </Box>
       </Box>
@@ -860,29 +860,29 @@ function renderAccountCard(
         </Callout>
       )}
 
-      {threshold > state.settings.threshold && (
-        <Text size="xs" muted>
-          {`账户预警线 ${currencySymbol(account.currency)}${threshold}`}
-        </Text>
-      )}
-
       <Separator />
-      <Box direction="row" align="center" gap="lg" paddingY="xs">
-        <Box grow minWidth={0} width={0}>
+      <Box direction="row" align="stretch" gap="lg" paddingY="xs">
+        <Box grow minWidth={0} width={0} gap="none">
           <Switch
             label="代理"
             checked={isActive}
             onChange={(checked) => handleProxyToggle(account, checked, targetLabel)}
           />
+          <Text size="xs" muted>
+            {isActive ? '已开启' : targetLabel ? '已关闭' : '未选择类型'}
+          </Text>
         </Box>
         <Separator orientation="vertical" />
-        <Box grow minWidth={0} width={0}>
+        <Box grow minWidth={0} width={0} gap="none">
           <Switch
             label="监控"
             checked={account.monitored}
             disabled={busy}
             onChange={(checked) => toggleMonitored(account.id, checked)}
           />
+          <Text size="xs" muted>
+            {`预警线 ${currencySymbol(account.currency)}${threshold}`}
+          </Text>
         </Box>
       </Box>
       {!targetLabel && (
