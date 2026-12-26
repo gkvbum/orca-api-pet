@@ -719,38 +719,77 @@ function renderAccountCard(
     account.target === 'claude' ? 'Claude Code' : account.target === 'codex' ? 'Codex' : null
   const isActive = Boolean(account.target && state.active?.[account.target] === account.id)
   const title = targetLabel ? `${targetLabel} ${account.name}` : account.name
-  const proxyHint = !targetLabel
-    ? '在「编辑」里选择 AI 类型后可开关代理'
-    : isActive
-      ? '已开启'
-      : account.hasKey
-        ? '已关闭'
-        : '请先填写 API Key'
 
   return (
     <Box
       key={account.id}
       direction="column"
-      gap="sm"
+      gap="xs"
       paddingX="md"
       paddingY="sm"
       border
       radius="lg"
       background="card"
     >
-      <Row justify="between" align="center" wrap gap="xs">
-        <Row gap="xs" align="center">
-          {account.target && (
+      <Box direction="row" align="center" gap="xs">
+        {account.target && (
+          <Box width={32} shrink={false}>
             <Image
-              src={account.target === 'claude' ? 'assets/claude.png' : 'assets/codex.png'}
+              src={`assets/${account.target}.png`}
               alt={targetLabel ?? ''}
-              size="xs"
+              size="full"
               fit="contain"
               rounded
             />
-          )}
-          <Stack gap="xs">
-            <Heading level={2}>{title}</Heading>
+          </Box>
+        )}
+        <Box grow minWidth={0} gap="none">
+          <Text weight="semibold" truncate>{title}</Text>
+          <Text muted size="xs" truncate>{account.baseUrl}</Text>
+        </Box>
+        <Box direction="row" shrink={false} align="center" gap="none">
+          <IconButton
+            size="xs"
+            variant="ghost"
+            icon="refresh"
+            label="查询"
+            tooltip={account.hasKey ? '查询余额' : '请先填写 API Key'}
+            disabled={busy || state.queryingId !== null || !account.hasKey}
+            onPress={() => refreshOne(account.id)}
+          />
+          <IconButton
+            size="xs"
+            variant="ghost"
+            icon="edit"
+            label="编辑"
+            disabled={busy}
+            onPress={() => startEdit(account)}
+          />
+          <IconButton
+            icon="delete"
+            label="删除"
+            size="xs"
+            variant="ghost"
+            disabled={busy || confirmDelete === account.id}
+            onPress={() => set(confirmDeleteAtom, account.id)}
+          />
+        </Box>
+      </Box>
+      {confirmDelete === account.id && (
+        <Row gap="xs" justify="end">
+          <Button size="xs" tone="danger" disabled={busy} onPress={() => removeAccount(account.id)}>
+            确认删除
+          </Button>
+          <Button size="xs" variant="ghost" disabled={busy} onPress={() => set(confirmDeleteAtom, null)}>
+            取消
+          </Button>
+        </Row>
+      )}
+
+      <Box direction="row" align="center" gap="xs">
+        <Box grow gap="none">
+          <Row align="center" gap="sm" wrap>
+            <Text size="xs" muted>可用余额</Text>
             <Text
               size="xs"
               weight="medium"
@@ -759,77 +798,20 @@ function renderAccountCard(
             >
               {`● ${badge.text}`}
             </Text>
-          </Stack>
-        </Row>
-        <Row gap="xs" align="center" wrap>
-          <Button
-            size="xs"
-            variant="outline"
-            tone="accent"
-            icon="refresh"
-            disabled={busy || state.queryingId !== null || !account.hasKey}
-            onPress={() => refreshOne(account.id)}
-          >
-            查询
-          </Button>
-          <Button
-            size="xs"
-            variant="outline"
-            icon="edit"
-            disabled={busy}
-            onPress={() => startEdit(account)}
-          >
-            编辑
-          </Button>
-          {confirmDelete === account.id ? (
-            <>
-              <Button
-                size="xs"
-                tone="danger"
-                disabled={busy}
-                onPress={() => removeAccount(account.id)}
-              >
-                确认删除
-              </Button>
-              <Button
-                size="xs"
-                variant="ghost"
-                disabled={busy}
-                onPress={() => set(confirmDeleteAtom, null)}
-              >
-                取消
-              </Button>
-            </>
-          ) : (
-            <IconButton
-              icon="delete"
-              label="删除"
-              tooltip="删除"
-              size="xs"
-              variant="ghost"
-              disabled={busy}
-              onPress={() => set(confirmDeleteAtom, account.id)}
-            />
-          )}
-        </Row>
-      </Row>
-
-      <Stack gap="xs">
-        <Row gap="xs" align="center">
-          <Text muted size="xs">
-            可用余额
-          </Text>
-          {result?.kind === 'ok' && updatedAt !== null && (
-            <Text size="xs" muted>
-              <RelativeTime at={updatedAt} format="long" muted />
-            </Text>
-          )}
-        </Row>
-        <Heading>{formatBalance(account, result)}</Heading>
-        <Text muted size="xs" truncate>
-          {account.baseUrl}
-        </Text>
-      </Stack>
+          </Row>
+          <Row align="center" gap="sm" wrap>
+            <Heading>{formatBalance(account, result)}</Heading>
+            {result?.kind === 'ok' && updatedAt !== null && (
+              <Text size="xs" muted>
+                <RelativeTime at={updatedAt} format="long" muted />
+              </Text>
+            )}
+          </Row>
+        </Box>
+        <Box width="43%" maxWidth={180} minWidth={0}>
+          <Image src="assets/wave.png" alt="" size="full" fit="contain" />
+        </Box>
+      </Box>
 
       {failure && (
         <Text tone="danger" size="xs">
@@ -878,47 +860,50 @@ function renderAccountCard(
         </Callout>
       )}
 
-      <Separator />
+      {threshold > state.settings.threshold && (
+        <Text size="xs" muted>
+          {`账户预警线 ${currencySymbol(account.currency)}${threshold}`}
+        </Text>
+      )}
 
-      <Grid columns={2} minItemWidth="lg" gap="sm">
-        <Stack gap="xs">
+      <Separator />
+      <Box direction="row" align="center" gap="lg" paddingY="xs">
+        <Box grow minWidth={0} width={0}>
           <Switch
-            label={targetLabel ? `${targetLabel} 代理` : '启用代理'}
+            label="代理"
             checked={isActive}
             onChange={(checked) => handleProxyToggle(account, checked, targetLabel)}
           />
-          <Text muted size="xs">
-            {proxyHint}
-          </Text>
-        </Stack>
-        <Stack gap="xs">
+        </Box>
+        <Separator orientation="vertical" />
+        <Box grow minWidth={0} width={0}>
           <Switch
-            label="监控此账户"
+            label="监控"
             checked={account.monitored}
             disabled={busy}
             onChange={(checked) => toggleMonitored(account.id, checked)}
           />
-          <Text muted size="xs">
-            余额低于 {currencySymbol(account.currency)}
-            {threshold} 时预警
-          </Text>
-        </Stack>
-      </Grid>
+        </Box>
+      </Box>
+      {!targetLabel && (
+        <Text muted size="xs">在「编辑」里选择 AI 类型后可开关代理</Text>
+      )}
     </Box>
   )
 }
 
 function renderProxyStatus(state: AppState, target: CodingTarget) {
-  const label = target === 'claude' ? 'Claude Code' : 'Codex'
+  const label = target === 'claude' ? 'Claude' : 'Codex'
   const active = state.accounts.find(
     (account) => account.target === target && account.id === state.active?.[target]
   )
   const failed = Boolean(state.configErrors?.[target])
   return (
     <Box direction="row" minWidth={0} align="center" gap="xs">
-      <Image src={`assets/${target}.png`} alt="" size="xs" fit="contain" rounded />
-      <Box grow minWidth={0} gap="none">
+      <Box shrink={false}>
         <Text weight="medium" size="xs">{label}</Text>
+      </Box>
+      <Box grow minWidth={0}>
         <Text
           size="xs"
           truncate
@@ -937,7 +922,7 @@ function renderOverview(state: AppState, busy: boolean) {
   const monitored = accounts.filter((account) => account.monitored)
   const canRefresh = monitored.some((account) => account.hasKey)
   return (
-    <Stack gap="sm">
+    <Stack gap="xs">
       <Row justify="between" align="center" gap="xs" wrap>
         <Row align="center" gap="sm">
           <Heading>余量哨兵</Heading>
@@ -945,7 +930,7 @@ function renderOverview(state: AppState, busy: boolean) {
             {`监控 ${monitored.length}/${accounts.length}`}
           </Badge>
         </Row>
-        <Row align="center" gap="xs" wrap>
+        <Row align="center" gap="none">
           <IconButton
             icon="download"
             label="从 API Pet 导入"
@@ -954,18 +939,17 @@ function renderOverview(state: AppState, busy: boolean) {
             onPress={importApiPet}
             disabled={busy}
           />
-          <Button
+          <IconButton
             icon="refresh"
+            label={queryingId ? '查询中…' : '刷新全部'}
             size="xs"
-            variant="outline"
+            variant="ghost"
             onPress={refreshAll}
             tooltip={canRefresh ? '刷新已监控账户' : '请先开启监控并配置 API Key'}
             disabled={busy || queryingId !== null || !canRefresh}
-          >
-            {queryingId ? '查询中…' : '刷新全部'}
-          </Button>
-          <Button icon="add" size="xs" tone="accent" onPress={startAdd} disabled={busy}>
-            添加账户
+          />
+          <Button icon="add" size="xs" tone="accent" tooltip="添加账户" onPress={startAdd} disabled={busy}>
+            添加
           </Button>
         </Row>
       </Row>
@@ -976,11 +960,11 @@ function renderOverview(state: AppState, busy: boolean) {
         <Text size="xs" muted>{`全局预警线 ${settings.threshold}`}</Text>
       </Row>
       {accounts.length > 0 && (
-        <Box padding="sm" radius="md" background="muted">
-          <Grid columns={2} minItemWidth="md" gap="sm">
+        <Box paddingX="sm" paddingY="xs" radius="md" background="muted">
+          <Box columns={2} gap="sm">
             {renderProxyStatus(state, 'claude')}
             {renderProxyStatus(state, 'codex')}
-          </Grid>
+          </Box>
         </Box>
       )}
     </Stack>
@@ -1038,7 +1022,7 @@ export default function Panel() {
       {accounts.length === 0 ? (
         <EmptyState
           title="还没有账户"
-          description="点击添加账户填写名称、API 地址和 Key，或从已安装的 API Pet 导入账户信息和上次余额。"
+          description="点击「添加」填写名称、API 地址和 Key，或从已安装的 API Pet 导入账户信息和上次余额。"
           icon="gauge"
         />
       ) : (
@@ -1047,9 +1031,7 @@ export default function Panel() {
         )
       )}
 
-      <Text muted size="xs">
-        在 Orca 设置 → 插件 → 余量哨兵中调整预警线、通知和状态栏。编辑账户时也可以调整刷新间隔。
-      </Text>
+      <Text muted size="xs">预警与通知可在 Orca 设置 → 插件 → 余量哨兵中调整。</Text>
     </Stack>
   )
 }

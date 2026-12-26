@@ -65,7 +65,7 @@ test('shows the empty state and imports accounts from API Pet', async () => {
   assert.ok(view.find({ label: '还没有账户' }))
   assert.ok(view.find({ text: '余量哨兵' }))
   assert.ok(view.find({ text: '监控 0/0' }))
-  assert.equal(view.find({ text: '刷新全部' })?.props.disabled, true)
+  assert.equal(view.find({ label: '刷新全部' })?.props.disabled, true)
 
   await view.press({ label: '从 API Pet 导入' })
   assert.ok(view.find({ text: /已从 API Pet 导入 2 个账户/ }))
@@ -91,7 +91,7 @@ test('overview reflects the schedule, monitored subset and active proxy after re
   assert.ok(view.find({ text: '未设置' }))
   assert.ok(view.find({ text: '全局预警线 50' }))
   assert.ok(view.find({ text: '每 15 分钟自动刷新' }))
-  await view.press({ text: '刷新全部' })
+  await view.press({ label: '刷新全部' })
   assert.ok(view.find({ text: '手动刷新' }))
   assert.equal(view.find({ text: /分钟自动刷新/ }), null)
   assert.deepEqual(view.errors, [])
@@ -140,7 +140,7 @@ test('adds an account through the form', async () => {
     },
   })
   const view = await mount(panel, { host })
-  await view.press({ text: '添加账户' })
+  await view.press({ text: '添加' })
   await view.type({ label: '账户名称' }, '主力')
   await view.type({ label: 'API 地址' }, 'https://relay.example.com', { replace: true })
   await view.type({ label: 'API Key' }, 'sk-test-key')
@@ -182,7 +182,7 @@ test('shows a failure, then the refreshed balance', async () => {
   assert.ok(view.find({ text: /最近查询失败/ }))
   assert.ok(view.find({ text: /HTTP 500：boom/ }))
 
-  await view.press({ text: '查询' })
+  await view.press({ label: '查询' })
   assert.ok(view.find({ text: '¥12.34' }))
   assert.ok(view.find({ text: '可用余额' }))
   assert.ok(view.find({ text: /已连接/ }))
@@ -215,7 +215,7 @@ test('adds an account configured for Claude Code and shows the applied notice', 
     },
   })
   const view = await mount(panel, { host })
-  await view.press({ text: '添加账户' })
+  await view.press({ text: '添加' })
   await view.type({ label: '账户名称' }, 'APINebula')
   await view.type({ label: 'API 地址' }, 'https://apinebula.ai', { replace: true })
   await view.type({ label: 'API Key' }, 'sk-claude-key')
@@ -227,7 +227,7 @@ test('adds an account configured for Claude Code and shows the applied notice', 
   assert.deepEqual(saves[0]?.claudeModels, { sonnet: 'claude-opus-5-6' })
   assert.ok(view.find({ text: /已保存并写入 Claude Code 配置/ }))
   assert.ok(view.find({ text: /Claude Code APINebula/ }))
-  assert.ok(view.find({ text: '已开启' }))
+  assert.equal(view.find({ label: '代理' })?.props.checked, true)
   assert.deepEqual(view.errors, [])
   await view.unmount()
 })
@@ -255,14 +255,14 @@ test('leaves every model on the default (all) option when none is picked', async
     },
   })
   const view = await mount(panel, { host })
-  await view.press({ text: '添加账户' })
+  await view.press({ text: '添加' })
   await view.type({ label: '账户名称' }, '默认模型')
   await view.type({ label: 'API Key' }, 'sk-default-key')
   await view.select({ label: 'AI 类型' }, 'claude')
   assert.ok(view.find({ label: 'Sonnet 模型' }))
   await view.press({ text: '保存并应用' })
 
-  await view.press({ text: '编辑' })
+  await view.press({ label: '编辑' })
   await view.select({ label: 'AI 类型' }, 'codex')
   assert.ok(view.find({ label: 'Codex 模型' }))
   await view.press({ text: '保存并应用' })
@@ -288,7 +288,7 @@ test('asks for confirmation before enabling a proxy switch and calls config.appl
     },
   })
   const view = await mount(panel, { host })
-  const switches = view.findAll({ label: 'Codex 代理' })
+  const switches = view.findAll({ label: '代理' })
   assert.equal(switches.length, 2)
   await view.toggle(switches[0])
   assert.equal(appliedId, '')
@@ -296,7 +296,7 @@ test('asks for confirmation before enabling a proxy switch and calls config.appl
   await view.press({ text: '确认开启' })
   assert.equal(appliedId, 'a1')
   assert.ok(view.find({ text: /已开启并写入 Codex 代理配置/ }))
-  assert.ok(view.find({ text: '已开启' }))
+  assert.equal(view.find({ label: '代理' })?.props.checked, true)
   assert.deepEqual(view.errors, [])
   await view.unmount()
 })
@@ -314,11 +314,11 @@ test('turns an active proxy off without confirmation and calls config.disable', 
     },
   })
   const view = await mount(panel, { host })
-  const toggle = view.findAll({ label: 'Codex 代理' })[0]
+  const toggle = view.findAll({ label: '代理' })[0]
   await view.toggle(toggle)
   assert.equal(disabledId, 'a1')
   assert.ok(view.find({ text: /已关闭 Codex 代理/ }))
-  assert.ok(view.find({ text: '已关闭' }))
+  assert.equal(view.find({ label: '代理' })?.props.checked, false)
   assert.equal(view.find({ text: /确认开启 Codex 代理/ }), null)
   assert.deepEqual(view.errors, [])
   await view.unmount()
@@ -337,7 +337,7 @@ test('accounts without an AI type show a hint and clicking the switch explains w
   })
   const view = await mount(panel, { host })
   assert.ok(view.find({ text: /在「编辑」里选择 AI 类型后可开关代理/ }))
-  const toggle = view.findAll({ label: '启用代理' })[0]
+  const toggle = view.findAll({ label: '代理' })[0]
   assert.ok(toggle)
   await view.toggle(toggle)
   assert.ok(view.find({ text: /请先在「编辑」里选择 AI 类型/ }))
@@ -360,7 +360,7 @@ test('an account without a key can still click the switch and is told to fill in
     },
   })
   const view = await mount(panel, { host })
-  const toggle = view.findAll({ label: 'Codex 代理' })[0]
+  const toggle = view.findAll({ label: '代理' })[0]
   assert.ok(toggle)
   await view.toggle(toggle)
   assert.ok(view.find({ text: /请先在「编辑」里填写 API Key/ }))
@@ -383,15 +383,17 @@ test('switching Codex only replaces the Codex proxy and keeps Claude Code enable
     },
   })
   const view = await mount(panel, { host })
-  await view.toggle(view.findAll({ label: 'Codex 代理' })[0])
+  await view.toggle(view.findAll({ label: '代理' })[1])
   assert.ok(view.find({ text: /不影响 Claude Code 代理/ }))
   await view.press({ text: '取消' })
   assert.equal(view.find({ text: /确认开启 Codex 代理/ }), null)
   assert.ok(view.find({ text: '使用中 · 原账号' }))
-  await view.toggle(view.findAll({ label: 'Codex 代理' })[0])
+  await view.toggle(view.findAll({ label: '代理' })[1])
   await view.press({ text: '确认开启' })
-  assert.equal(view.find({ label: 'Claude Code 代理' })?.props.checked, true)
-  assert.deepEqual(view.findAll({ label: 'Codex 代理' }).map((item) => item.props.checked), [true, false])
+  assert.deepEqual(
+    view.findAll({ label: '代理' }).map((item) => item.props.checked),
+    [true, true, false]
+  )
   assert.ok(view.find({ text: '使用中 · 主账号' }))
   assert.ok(view.find({ text: '使用中 · 备用' }))
   assert.deepEqual(view.errors, [])
@@ -421,7 +423,7 @@ test('changing the refresh interval in the edit screen saves it through settings
     },
   })
   const view = await mount(panel, { host })
-  await view.press({ text: '编辑' })
+  await view.press({ label: '编辑' })
   assert.equal(view.find({ label: '刷新间隔（分钟）' })?.props.value, '5')
   await view.type({ label: '刷新间隔（分钟）' }, '15', { replace: true })
   await view.press({ text: '保存' })
@@ -458,7 +460,7 @@ test('opens the edit account screen with the selected account', async () => {
   const view = await mount(panel, { host })
   assert.equal(view.find({ text: '编辑账户' }), null)
 
-  const editButtons = view.findAll({ text: '编辑' })
+  const editButtons = view.findAll({ label: '编辑' })
   assert.equal(editButtons.length, 2)
   await view.press(editButtons[1])
 
@@ -491,7 +493,7 @@ test('edits without resending the key and deletes after confirming', async () =>
   })
   const view = await mount(panel, { host })
 
-  await view.press({ text: '编辑' })
+  await view.press({ label: '编辑' })
   await view.type({ label: '账户名称' }, '新名字', { replace: true })
   await view.press({ text: '保存' })
   const savedInput = saves[0]
@@ -512,7 +514,7 @@ test('edits without resending the key and deletes after confirming', async () =>
 test('groups accounts by AI type and shows the Claude / Codex logos', async () => {
   const codexA = makeAccount({ id: 'c1', name: 'Codex 甲', target: 'codex' })
   const claudeA = makeAccount({ id: 'l1', name: 'Claude 甲', target: 'claude' })
-  const balanceOnly = makeAccount({ id: 'n1', name: '仅余额' })
+  const balanceOnly = makeAccount({ id: 'n1', name: '仅余额', threshold: 30, currency: 'USD' })
   const codexB = makeAccount({ id: 'c2', name: 'Codex 乙', target: 'codex' })
   const host = mockHost({
     requests: {
@@ -527,6 +529,11 @@ test('groups accounts by AI type and shows the Claude / Codex logos', async () =
   assert.ok(pos('Codex 乙') < pos('仅余额'))
   assert.match(tree, /assets\/claude\.png/)
   assert.match(tree, /assets\/codex\.png/)
+  assert.match(tree, /assets\/wave\.png/)
+  assert.equal(view.findAll({ label: '监控' }).length, 4)
+  const dividers = view.findAll({ type: 'Separator' })
+  assert.equal(dividers.filter((item) => item.props.orientation === 'vertical').length, 4)
+  assert.ok(view.find({ text: '账户预警线 $30' }))
   assert.deepEqual(view.errors, [])
   await view.unmount()
 })

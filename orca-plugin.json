@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "api-pet",
   "name": "余量哨兵",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "在 Orca 状态栏查看多个 API 账户的余额，定时刷新并接收低余额提醒。支持切换 Claude Code 和 Codex 代理。",
   "engines": {
     "orca": ">=1.4.300"
@@ -30,7 +30,6 @@
       {
         "id": "balances",
         "text": "余量哨兵",
-        "icon": "gauge",
         "tooltip": "余量哨兵 · 查看账户余额",
         "alignment": "left",
         "command": "apipet.refresh"

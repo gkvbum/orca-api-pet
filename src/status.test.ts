@@ -107,6 +107,22 @@ test('can hide account names', () => {
   assert.equal(view.text, '$91')
 })
 
+test('uses brand names once per consecutive group when account names are hidden', () => {
+  const view = describeStatusBar(
+    [
+      account({ id: 'a', target: 'codex' }),
+      account({ id: 'b', target: 'claude' }),
+      account({ id: 'c', target: 'claude' }),
+    ],
+    { a: ok(1), b: ok(2), c: ok(3) },
+    {},
+    null,
+    { ...settings, showAccountNames: false }
+  )
+  assert.equal(view.text, 'Codex $1 · Claude $2 / $3')
+  assert.match(view.tooltip, /Claude A · 已连接 · \$3/)
+})
+
 test('keeps a neutral balance with CLI labels and status details', () => {
   const proxies = describeStatusBar(
     [account({ id: 'a', target: 'claude' }), account({ id: 'b', name: 'B', target: 'codex' })],
@@ -115,7 +131,7 @@ test('keeps a neutral balance with CLI labels and status details', () => {
     null,
     settings
   )
-  assert.equal(proxies.text, '✳ A：$10 · >_ B：$15')
+  assert.equal(proxies.text, 'Claude A：$10 · Codex B：$15')
   const failed = describeStatusBar(
     [account({ id: 'a' })],
     { a: ok(10) },

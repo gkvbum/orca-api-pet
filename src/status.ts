@@ -32,9 +32,8 @@ export function displayName(account: Pick<Account, 'name'>): string {
   )
 }
 
-// The status bar renders plain text only, so each account gets a glyph in place of its logo.
-export function accountLogo(account: Pick<Account, 'target'>): string {
-  return account.target === 'claude' ? '✳' : account.target === 'codex' ? '>_' : ''
+function targetName(account: Pick<Account, 'target'>): string {
+  return account.target === 'claude' ? 'Claude' : account.target === 'codex' ? 'Codex' : ''
 }
 
 export type AccountStatus = {
@@ -56,8 +55,7 @@ export function describeAccount(
   settings: Pick<Settings, 'threshold'>
 ): AccountStatus {
   const name = displayName(account)
-  const logo = accountLogo(account)
-  const prefix = logo ? `${logo} ` : ''
+  const label = targetName(account)
   const hasBalance = result?.kind === 'ok' && Number.isFinite(result.balance)
   const balance = hasBalance
     ? `${currencySymbol(account.currency)}${Math.trunc(result.balance)}`
@@ -72,12 +70,10 @@ export function describeAccount(
   else if (hasBalance) status = '已连接'
 
   const value = hasBalance && (failed || querying) ? `上次 ${balance}` : balance
-  const title = showName
-    ? `${prefix}${name}：${failed ? '⚠ ' : ''}${balance}`
-    : `${prefix}${failed ? '⚠ ' : ''}${balance}`
+  const title = `${showName ? name + '：' : ''}${failed ? '⚠ ' : ''}${balance}`
   return {
     title,
-    description: `${prefix}${name} · ${status} · ${value}`,
+    description: `${label ? label + ' ' : ''}${name} · ${status} · ${value}`,
     balanceText: balance,
     hasBalance,
     failed,
@@ -111,23 +107,21 @@ export function describeStatusBar(
   const statuses = monitored.map((account) =>
     describeAccount(account, last[account.id], errors[account.id], queryingId, showNames, settings)
   )
-  let text = statuses.map((status) => status.title).join(' · ')
-  if (text.length > 64) {
-    const plain = monitored
-      .map(
-        (account) =>
-          describeAccount(
-            account,
-            last[account.id],
-            errors[account.id],
-            queryingId,
-            false,
-            settings
-          ).title
-      )
-      .join(' · ')
-    text = plain.length <= 64 ? plain : truncate(plain, 64)
+  // Orca only accepts plain text here. Share a label across adjacent accounts in display order.
+  function formatGroups(withNames: boolean): string {
+    const groups: string[] = []
+    let previous = ''
+    statuses.forEach((status, index) => {
+      const label = targetName(monitored[index])
+      const value = withNames ? status.title : (status.failed ? '⚠ ' : '') + status.balanceText
+      if (label && label === previous) groups[groups.length - 1] += ` / ${value}`
+      else groups.push(label ? `${label} ${value}` : value)
+      previous = label
+    })
+    return groups.join(' · ')
   }
+  const full = formatGroups(showNames)
+  const text = full.length > 64 ? truncate(formatGroups(false), 64) : full
 
   // Keep the default grey-white colour: red and warning tones made balances harder to read.
   const tone: StatusBarTone = 'neutral'
