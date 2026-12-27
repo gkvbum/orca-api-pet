@@ -2,9 +2,23 @@
   "manifestVersion": 2,
   "id": "api-pet",
   "name": "子弹匣 · MagKit",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "license": "MIT",
-  "icon": "assets/kit/magkit.png",
+  "icon": "assets/market/icon.webp",
+  "cover": {
+    "path": "assets/market/cover.webp",
+    "alt": "子弹匣 · MagKit 的紫色和橙色双弹匣，分别代表 Codex 和 Claude Code。"
+  },
+  "screenshots": [
+    {
+      "path": "assets/market/balance.webp",
+      "alt": "示例账户的余额面板。每满 50 美元或 50 元显示一发子弹，红色弹位标出预警线。"
+    },
+    {
+      "path": "assets/market/switch.webp",
+      "alt": "切换 Claude Code 代理的确认窗口。更换同类账户时，Codex 继续使用原来的配置。"
+    }
+  ],
   "description": "在状态栏查看多个 API 账户的余额，余额偏低时收到提醒。在侧栏分别切换 Claude Code 和 Codex 代理。",
   "engines": {
     "orca": ">=1.4.300"
