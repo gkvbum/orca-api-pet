@@ -30,7 +30,7 @@ const STORAGE_ACTIVE = 'activeProviders'
 const SECRET_PREFIX = 'apikey:'
 const TARGETS: CodingTarget[] = ['claude', 'codex']
 const CLAUDE_TIERS: (keyof ClaudeModelMap)[] = ['sonnet', 'opus', 'fable', 'haiku']
-const REFRESH_MIN_MS = 60000
+const MINUTE_MS = 60000
 const STARTUP_DELAY_MS = 1200
 const PROVIDERS: ProviderId[] = [
   'openai',
@@ -110,6 +110,10 @@ function validThreshold(value: unknown): number | null {
   return Number.isFinite(n) && n >= 0 ? n : null
 }
 
+function validInterval(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 1440
+}
+
 function normalizeSettings(raw: unknown): Settings {
   const r = asRecord(raw)
   const minutes = Number(r.refreshMinutes)
@@ -147,6 +151,7 @@ function normalizeAccounts(raw: unknown): Account[] {
       currency: r.currency === 'CNY' ? 'CNY' : 'USD',
       threshold: validThreshold(r.threshold),
       monitored: r.monitored !== false,
+      refreshMinutes: validInterval(r.refreshMinutes) ? r.refreshMinutes : null,
     }
     if (provider === 'custom' || provider === 'apinebula') {
       account.customPath = typeof r.customPath === 'string' ? r.customPath : ''
@@ -244,11 +249,14 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     })
   )
 
-  let queryingId: string | null = null
+  let currentQuery: Account | null = null
   let activeRound: Promise<void> | null = null
+  const pending = new Set<Account>()
+  const lastAttempt = new Map<string, number>()
+  const startupAt = Date.now() + STARTUP_DELAY_MS
+  let stopped = false
   const lowNotified = new Set<string>()
-  let timer: ReturnType<typeof setInterval> | null = null
-  let startupTimer: ReturnType<typeof setTimeout> | null = null
+  let timer: ReturnType<typeof setTimeout> | null = null
   let settingsSub: { dispose(): void } | null = null
 
   function accountViews(): AccountView[] {
@@ -260,7 +268,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       accounts: accountViews(),
       last,
       errors,
-      queryingId,
+      queryingId: currentQuery?.id ?? null,
       settings,
       secretsProtection,
       active,
@@ -283,7 +291,7 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   }
 
   async function syncStatusBar(): Promise<void> {
-    const view = describeStatusBar(accounts, last, errors, queryingId, settings)
+    const view = describeStatusBar(accounts, last, errors, currentQuery?.id ?? null, settings)
     try {
       await orca.host.call('statusBar.update', {
         id: STATUS_BAR_ID,
@@ -321,11 +329,10 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     }
   }
 
-  async function queryAccount(id: string): Promise<void> {
-    if (queryingId !== null) return
-    const account = accounts.find((item) => item.id === id)
-    if (!account) return
-    queryingId = id
+  async function queryAccount(account: Account): Promise<void> {
+    const { id } = account
+    lastAttempt.set(id, Date.now())
+    currentQuery = account
     postState()
     try {
       const secret = (await orca.secrets.get(secretKey(id))) ?? ''
@@ -345,58 +352,61 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       errors = { ...errors, [id]: { error: errorMessage(error), time: new Date().toISOString() } }
       await persistResults()
     } finally {
-      queryingId = null
+      currentQuery = null
       postState()
     }
   }
 
-  function startRound(): Promise<void> {
+  function canMonitor(account: Account): boolean {
+    return account.monitored && keyIds.has(account.id)
+  }
+
+  // Manual refreshes and due accounts share one serial queue. An edit replaces
+  // the account object, so queued requests for the old version can be skipped.
+  function startRound(batch = accounts.filter(canMonitor)): Promise<void> {
+    for (const account of batch) {
+      if (account !== currentQuery) pending.add(account)
+    }
     if (activeRound) return activeRound
-    const round = (async () => {
-      for (const account of accounts.filter(
-        (item) => item.monitored && keyIds.has(item.id)
-      )) {
-        if (!accounts.includes(account) || !account.monitored) continue
-        if (queryingId !== null) continue
-        await queryAccount(account.id)
-      }
-    })()
-    activeRound = round
-    void round.then(
-      () => {
-        if (activeRound === round) activeRound = null
-      },
-      () => {
-        if (activeRound === round) activeRound = null
-      }
-    )
-    return round
+    if (timer) clearTimeout(timer)
+    activeRound = drainQueue().finally(() => {
+      activeRound = null
+      schedule()
+    })
+    return activeRound
   }
 
-  function clearTimers(): void {
-    if (timer) {
-      clearInterval(timer)
-      timer = null
-    }
-    if (startupTimer) {
-      clearTimeout(startupTimer)
-      startupTimer = null
+  async function drainQueue(): Promise<void> {
+    for (const account of pending) {
+      pending.delete(account)
+      if (stopped || !accounts.includes(account)) continue
+      await queryAccount(account)
     }
   }
 
+  function dueAt(account: Account): number {
+    const started = lastAttempt.get(account.id)
+    if (started === undefined) return startupAt
+    return started + (account.refreshMinutes ?? settings.refreshMinutes) * MINUTE_MS
+  }
+
+  // Only arm the earliest deadline. Re-evaluate the rest after each round,
+  // including failed attempts, so a slow endpoint cannot drop another refresh.
   function schedule(): void {
-    clearTimers()
-    if (!settings.autoRefresh) return
-    const period = Math.max(REFRESH_MIN_MS, settings.refreshMinutes * 60000)
-    timer = setInterval(() => {
-      void startRound()
-    }, period)
+    if (timer) clearTimeout(timer)
+    timer = null
+    if (stopped || activeRound || !settings.autoRefresh) return
+    let next: Account | undefined
+    for (const account of accounts) {
+      if (canMonitor(account) && (!next || dueAt(account) < dueAt(next))) next = account
+    }
+    if (!next) return
+    const account = next
+    timer = setTimeout(() => {
+      timer = null
+      void startRound([account])
+    }, Math.max(0, dueAt(account) - Date.now()))
     unref(timer)
-    startupTimer = setTimeout(() => {
-      startupTimer = null
-      void startRound()
-    }, STARTUP_DELAY_MS)
-    unref(startupTimer)
   }
 
   async function applyAccountConfigFor(account: Account, previous?: Account): Promise<string> {
@@ -487,6 +497,12 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     account.threshold =
       input.threshold === undefined ? (existing?.threshold ?? null) : validThreshold(input.threshold)
     if (input.monitored !== undefined) account.monitored = Boolean(input.monitored)
+    if (input.refreshMinutes !== undefined) {
+      if (input.refreshMinutes !== null && !validInterval(input.refreshMinutes)) {
+        throw Error('刷新间隔需为 1–1440 之间的整数分钟')
+      }
+      account.refreshMinutes = input.refreshMinutes
+    }
 
     if (provider === 'custom' || provider === 'apinebula') {
       account.customPath = String(
@@ -568,9 +584,8 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       await tryApplyAccountConfig(account, target && active[target] === account.id ? existing : undefined)
     }
     postState()
-    if (account.monitored && keyIds.has(account.id) && queryingId === null) {
-      void queryAccount(account.id)
-    }
+    if (canMonitor(account)) void startRound([account])
+    else schedule()
   }
 
   async function removeAccount(id: string): Promise<void> {
@@ -580,6 +595,8 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
       active = { ...active, [existing.target]: null }
     }
     accounts = accounts.filter((item) => item.id !== id)
+    lastAttempt.delete(id)
+    schedule()
     const nextLast = { ...last }
     delete nextLast[id]
     last = nextLast
@@ -602,14 +619,12 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   async function setMonitored(id: string, monitored: boolean): Promise<void> {
     const existing = accounts.find((item) => item.id === id)
     if (!existing) throw Error('配置不存在')
-    accounts = accounts.map((item) =>
-      item.id === id ? { ...item, monitored: Boolean(monitored) } : item
-    )
+    const updated = { ...existing, monitored: Boolean(monitored) }
+    accounts = accounts.map((item) => (item.id === id ? updated : item))
     await persistAccounts()
     postState()
-    if (monitored && keyIds.has(id) && queryingId === null) {
-      void queryAccount(id)
-    }
+    if (canMonitor(updated)) void startRound([updated])
+    else schedule()
   }
 
   // Multiple panel requests can overlap. Serialize writes to the shared activeProviders map.
@@ -668,7 +683,8 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
     return snapshot()
   })
   orca.panels.handle('refresh.one', async ({ id }) => {
-    if (queryingId === null && keyIds.has(id)) await queryAccount(id)
+    const account = accounts.find((item) => item.id === id)
+    if (account && keyIds.has(id)) await startRound([account])
     return snapshot()
   })
 
@@ -694,7 +710,9 @@ export default async function activate(orca: OrcaWorkerApi): Promise<void> {
   schedule()
 
   cleanup = () => {
-    clearTimers()
+    stopped = true
+    if (timer) clearTimeout(timer)
+    pending.clear()
     settingsSub?.dispose()
     settingsSub = null
   }

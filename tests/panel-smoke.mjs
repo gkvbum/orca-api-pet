@@ -113,6 +113,7 @@ try {
   const fire = () => page.locator('.firing').evaluateAll((els) => els.map((el) => el.dataset.id))
   await click('#retry')
   await page.waitForSelector('.firing')
+  assert.equal(await page.innerText('#schedule'), '已监控 2/3 个账户')
   assert.deepEqual(await fire(), ['a', 'c'])
   assert.equal(await page.locator('.alert').count(), 4)
   assert.equal(await page.locator('article[data-id=b] .rack img').count(), 0)
@@ -180,12 +181,15 @@ try {
   await page.waitForSelector('[data-id=b].firing')
   assert.deepEqual(await fire(), ['b', 'c'])
   await click('[data-id=b] .watch')
+  assert.equal(await page.innerText('#schedule'), '已监控 3/3 个账户')
   assert.equal(await page.getAttribute('[data-id=b] .watch', 'aria-pressed'), 'true')
   assert.deepEqual(await fire(), ['b', 'c'])
   await click('[data-id=b] .chamber')
   assert.deepEqual(await fire(), ['c'])
   await click('[data-id=a] .edit')
   assert.equal(await page.inputValue('[name=name]'), '琥珀')
+  assert.equal(await page.inputValue('[name=refreshMinutes]'), '')
+  assert.equal(await page.getAttribute('[name=refreshMinutes]', 'placeholder'), '全局默认 15 分钟')
   await page.fill('[name=name]', '琥珀测试')
   await page.fill('[name=refreshMinutes]', '10')
   await page.evaluate(() => {
@@ -195,13 +199,20 @@ try {
   await click('#save')
   assert.equal(await page.innerText('#notice'), '保存失败')
   await click('#save')
-  assert.equal(await page.evaluate(() => model.settings.refreshMinutes), 10)
+  assert.equal(await page.evaluate(() => model.settings.refreshMinutes), 15)
+  assert.equal(await page.evaluate(() => model.accounts[0].refreshMinutes), 10)
+  assert.equal(await page.evaluate(() => calls.some(([name]) => name === 'settings.save')), false)
   assert.equal(
     await page.evaluate(() =>
       calls.filter((c) => c[0] === 'account.save').some((c) => 'apiKey' in c[1])
     ),
     false
   )
+  await click('[data-id=a] .edit')
+  assert.equal(await page.inputValue('[name=refreshMinutes]'), '10')
+  await page.fill('[name=refreshMinutes]', '')
+  await click('#save')
+  assert.equal(await page.evaluate(() => model.accounts[0].refreshMinutes), null)
   await click('[data-id=a] .edit')
   await click('#remove')
   await click('#confirm')
@@ -235,6 +246,7 @@ try {
     send()
   })
   assert.ok((await page.innerText('#cards')).includes('还没有账户'))
+  assert.equal(await page.isVisible('#schedule'), false)
   assert.deepEqual(errors, [])
   console.log('Panel smoke checks passed')
 } finally {

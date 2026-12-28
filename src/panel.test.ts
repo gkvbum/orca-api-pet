@@ -110,18 +110,29 @@ test('report times have natural Chinese units and an invalid timestamp fallback'
 })
 
 test('empty form sends only the chosen settings and a trimmed API key', () => {
-  const draft = formFor(makeState())
-  const { input } = accountInput({ ...draft, name: ' 主力 ', apiKey: ' test ' })
+  const draft = formFor()
+  const input = accountInput({ ...draft, name: ' 主力 ', apiKey: ' test ' })
   assert.deepEqual(input, {
     name: '主力',
     provider: 'openai',
     baseUrl: 'https://api.openai.com',
     currency: 'CNY',
     threshold: null,
+    refreshMinutes: null,
     monitored: true,
     target: null,
     apiKey: 'test',
   })
+})
+
+test('only explicit intervals populate the field and clearing it restores inheritance', () => {
+  assert.equal(formFor(makeAccount()).refreshMinutes, '')
+  const draft = formFor(makeAccount({ refreshMinutes: 10 }))
+  assert.equal(draft.refreshMinutes, '10')
+  assert.equal(accountInput({ ...draft, refreshMinutes: '' }).refreshMinutes, null)
+  for (const refreshMinutes of ['0', '1.2', '1441', 'bad']) {
+    assert.throws(() => accountInput({ ...draft, refreshMinutes }), /刷新间隔/)
+  }
 })
 
 test('saved Claude models and the existing key survive an edit', () => {
@@ -129,10 +140,10 @@ test('saved Claude models and the existing key survive an edit', () => {
     target: 'claude',
     claudeModels: { sonnet: 'user-model', haiku: 'h' },
   })
-  const draft = formFor(makeState(), account)
-  const { input, refreshMinutes } = accountInput({ ...draft, refreshMinutes: '15' })
+  const draft = formFor(account)
+  const input = accountInput({ ...draft, refreshMinutes: '15' })
   assert.deepEqual(input.claudeModels, account.claudeModels)
-  assert.equal(refreshMinutes, 15)
+  assert.equal(input.refreshMinutes, 15)
   assert.equal(input.id, account.id)
   assert.equal('apiKey' in input, false)
 })
@@ -147,7 +158,7 @@ test('custom billing and Codex model settings round trip independently', () => {
     jsonPath: 'data.credit',
     customPath: '/credits',
   })
-  const { input } = accountInput(formFor(makeState(), account))
+  const input = accountInput(formFor(account))
   assert.equal(input.codexModel, 'm')
   assert.equal(input.codexReviewModel, 'r')
   assert.equal(input.authMode, 'x-api-key')
@@ -159,7 +170,7 @@ test('custom billing and Codex model settings round trip independently', () => {
 test('saving an inactive account does not claim to switch the active proxy', () => {
   const a = makeAccount({ target: 'claude' })
   const state = makeState({ accounts: [a], active: { claude: 'other', codex: null } })
-  const draft = formFor(state, a)
+  const draft = formFor(a)
   assert.equal(willApply(draft, state), false)
   assert.equal(willApply({ ...draft, target: 'codex' }, state), true)
   assert.equal(willApply({ ...draft, id: null }, state), true)

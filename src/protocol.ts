@@ -28,6 +28,8 @@ export type Account = {
   currency: CurrencyCode
   threshold: number | null
   monitored: boolean
+  /** Missing or null inherits the plugin's global refresh interval. */
+  refreshMinutes?: number | null
   customPath?: string
   jsonPath?: string
   authMode?: AuthMode
@@ -84,6 +86,7 @@ export type AccountInput = {
   currency?: CurrencyCode
   threshold?: number | null
   monitored?: boolean
+  refreshMinutes?: number | null
   customPath?: string
   jsonPath?: string
   authMode?: AuthMode

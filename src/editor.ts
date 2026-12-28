@@ -120,8 +120,8 @@ function needsCustom(provider: ProviderId): boolean {
   return provider === 'custom' || provider === 'apinebula'
 }
 
-export function formFor(state: AppState, account?: AccountView): FormState {
-  const refreshMinutes = String(state.settings.refreshMinutes)
+export function formFor(account?: AccountView): FormState {
+  const refreshMinutes = String(account?.refreshMinutes ?? '')
   if (!account) return emptyForm(refreshMinutes)
   return {
     id: account.id,
@@ -163,6 +163,7 @@ export function accountInput(form: FormState) {
     baseUrl: form.baseUrl.trim(),
     currency: form.currency,
     threshold: thresholdText === '' ? null : Number(thresholdText),
+    refreshMinutes,
     monitored: form.monitored,
     target: form.target === 'none' ? null : form.target,
   }
@@ -184,7 +185,7 @@ export function accountInput(form: FormState) {
     input.codexReviewModel = form.codexReviewModel.trim()
   }
 
-  return { input, refreshMinutes }
+  return input
 }
 
 export function willApply(form: FormState, state: AppState) {
@@ -195,7 +196,7 @@ export function willApply(form: FormState, state: AppState) {
 }
 
 export function editorFor(form: HTMLFormElement, state: AppState, account?: AccountView) {
-  const draft = formFor(state, account)
+  const draft = formFor(account)
   const control = (key: keyof FormState) =>
     form.elements.namedItem(key) as HTMLInputElement | HTMLSelectElement
   function options(key: keyof FormState, items: readonly { value: string; label: string }[]) {
@@ -233,6 +234,8 @@ export function editorFor(form: HTMLFormElement, state: AppState, account?: Acco
   keyField.placeholder = account?.hasKey ? '留空保留现有密钥' : 'sk-…'
   keyField.required = !account
   ;(control('threshold') as HTMLInputElement).placeholder = '全局预警线 ' + state.settings.threshold
+  ;(control('refreshMinutes') as HTMLInputElement).placeholder =
+    '全局默认 ' + state.settings.refreshMinutes + ' 分钟'
   const el = (id: string) => document.getElementById(id)!
   el('editor-title').textContent = account ? '编辑账户' : '添加账户'
   el('remove').hidden = !account

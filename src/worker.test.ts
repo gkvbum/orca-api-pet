@@ -2,6 +2,8 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { mock } from 'node:test'
+import { setImmediate as flush } from 'node:timers/promises'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import * as main from './worker'
 import type { Account, BalanceOk } from './protocol'
@@ -125,6 +127,55 @@ test('refresh queries the relay, stores the balance and updates the status bar',
   }
 })
 
+test('a reset during usage retries only that GET and clears the previous warning', async () => {
+  let usageAttempts = 0
+  const fetchStub = stubFetch(({ url }) => {
+    if (url.endsWith('/subscription')) return { status: 200, body: '{"hard_limit_usd":15}' }
+    if (!usageAttempts++) throw Error('ECONNRESET: The socket connection was closed unexpectedly')
+    return { status: 200, body: '{"total_usage":416}' }
+  })
+  const host = mockHost({
+    storage: {
+      accounts: [account({ provider: 'openai' })],
+      errors: { 'acc-1': { error: 'offline', time: new Date().toISOString() } },
+    },
+    secrets: { 'apikey:acc-1': 'test' },
+    settings: { autoRefresh: false },
+  })
+  const worker = await mountWorker(main, { host })
+  try {
+    const state = await worker.request('refresh.all')
+    assert.equal(fetchStub.calls.length, 3)
+    assert.equal(usageAttempts, 2)
+    assert.equal(state.last['acc-1'].balance, 10.84)
+    assert.deepEqual(state.errors, {})
+  } finally {
+    await worker.deactivate()
+    fetchStub.restore()
+  }
+})
+
+test('persistent resets keep the balance and stop after one retry with a short message', async () => {
+  const fetchStub = stubFetch(() => {
+    throw new TypeError('fetch failed', { cause: { code: 'ECONNRESET' } })
+  })
+  const host = mockHost({
+    storage: { accounts: [account()], last: { 'acc-1': ok(10) } },
+    secrets: { 'apikey:acc-1': 'test' },
+    settings: { autoRefresh: false },
+  })
+  const worker = await mountWorker(main, { host })
+  try {
+    const state = await worker.request('refresh.all')
+    assert.equal(fetchStub.calls.length, 2)
+    assert.equal(state.last['acc-1'].balance, 10)
+    assert.equal(state.errors['acc-1'].error, '连接中断，请稍后刷新')
+  } finally {
+    await worker.deactivate()
+    fetchStub.restore()
+  }
+})
+
 test('a failed refresh keeps the last good balance and records the error', async () => {
   const fetchStub = stubFetch(() => ({ status: 500, body: 'boom' }))
   try {
@@ -136,6 +187,7 @@ test('a failed refresh keeps the last good balance and records the error', async
     const state = await worker.request('refresh.all')
     assert.equal(state.last['acc-1'].balance, 10)
     assert.match(state.errors['acc-1'].error, /HTTP 500/)
+    assert.equal(fetchStub.calls.length, 1)
     const updates = statusBarUpdates(host)
     assert.equal(updates[updates.length - 1].text, '🐂：⚠ $10')
     assert.equal(updates[updates.length - 1].tone, 'neutral')
@@ -545,6 +597,102 @@ test('a broken settings.json leaves the account saved and reports the config err
       await worker.deactivate()
     }
   })
+})
+
+test('an account override persists, rejects invalid input and clears independently', async () => {
+  const first = account({ monitored: false })
+  const host = mockHost({
+    storage: { accounts: [first, account({ id: 'other', refreshMinutes: 7 })] },
+    settings: { refreshMinutes: 15 },
+  })
+  const worker = await mountWorker(main, { host })
+  try {
+    const save = (refreshMinutes: number | null) =>
+      worker.request('account.save', { ...first, refreshMinutes })
+    assert.equal((await worker.request('state.get')).accounts[0].refreshMinutes, null)
+    assert.equal((await save(5)).accounts[0].refreshMinutes, 5)
+    for (const invalid of [0, 1.5, 1441]) {
+      await assert.rejects(() => save(invalid), /刷新间隔/)
+    }
+    const stored = host.data().storage.accounts as Account[]
+    assert.deepEqual(stored.map((a) => a.refreshMinutes), [5, 7])
+    const cleared = await save(null)
+    assert.deepEqual(cleared.accounts.map((a) => a.refreshMinutes), [null, 7])
+    assert.equal(host.data().settings.refreshMinutes, 15)
+  } finally {
+    await worker.deactivate()
+  }
+})
+
+test('the worker only refreshes due accounts and reschedules inherited intervals', async () => {
+  const fast = account({ refreshMinutes: 5, baseUrl: 'https://fast.example.com' })
+  const other = account({ id: 'other', baseUrl: 'https://other.example.com' })
+  const host = mockHost({
+    storage: { accounts: [fast, other, account({ id: 'no-key' })] },
+    secrets: { 'apikey:acc-1': 'test', 'apikey:other': 'test' },
+    settings: { refreshMinutes: 15 },
+  })
+  const fetchStub = stubFetch(() => ({ status: 500, body: 'offline' }))
+  const calls = () => fetchStub.calls.map((call) => new URL(call.url).hostname.split('.')[0])
+  mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() })
+  async function advance(ms: number) {
+    mock.timers.tick(ms)
+    await flush()
+    // A second account can be due at exactly the same instant.
+    mock.timers.tick(0)
+    await flush()
+  }
+  const minute = 60000
+  try {
+    const worker = await mountWorker(main, { host })
+    try {
+      await advance(1200)
+      assert.deepEqual(calls(), ['fast', 'other'])
+      await advance(5 * minute)
+      assert.deepEqual(calls(), ['fast', 'other', 'fast'])
+      await worker.request('settings.save', { refreshMinutes: 7 })
+      await advance(2 * minute)
+      await advance(3 * minute)
+      assert.deepEqual(calls(), ['fast', 'other', 'fast', 'other', 'fast'])
+      await worker.request('account.setMonitored', { id: fast.id, monitored: false })
+      await advance(4 * minute)
+      await advance(minute)
+      assert.deepEqual(calls().slice(5), ['other'])
+      await worker.request('account.remove', { id: other.id })
+      await advance(15 * minute)
+      assert.equal(calls().length, 6)
+    } finally {
+      await worker.deactivate()
+    }
+  } finally {
+    mock.timers.reset()
+    fetchStub.restore()
+  }
+})
+
+test('manual refresh still covers all monitored accounts when scheduling is off', async () => {
+  const host = mockHost({
+    storage: { accounts: [account({ refreshMinutes: 1 }), account({ id: 'other' })] },
+    secrets: { 'apikey:acc-1': 'test', 'apikey:other': 'test' },
+    settings: { autoRefresh: false },
+  })
+  const fetchStub = stubFetch(() => ({ status: 200, body: '{"data":{"balance":60}}' }))
+  mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.now() })
+  try {
+    const worker = await mountWorker(main, { host })
+    try {
+      mock.timers.tick(600000)
+      await flush()
+      assert.equal(fetchStub.calls.length, 0)
+      await worker.request('refresh.all')
+      assert.equal(fetchStub.calls.length, 2)
+    } finally {
+      await worker.deactivate()
+    }
+  } finally {
+    mock.timers.reset()
+    fetchStub.restore()
+  }
 })
 
 test('settings.save updates the refresh interval and rejects out-of-range values', async () => {

@@ -91,6 +91,43 @@ export function parse(
 }
 
 const timeoutMs = 20000
+const retryDelayMs = 500
+
+function isConnectionReset(error: unknown): boolean {
+  // Bun can put ECONNRESET in the message, Node fetch wraps it in cause.
+  const reset = /\b(?:ECONNRESET|UND_ERR_SOCKET)\b|socket connection was closed unexpectedly/i
+  for (const reason of [error, error instanceof Error ? error.cause : undefined]) {
+    if (typeof reason === 'string' && reset.test(reason)) return true
+    if (!reason || typeof reason !== 'object') continue
+    const { code, message } = reason as { code?: unknown; message?: unknown }
+    if (typeof code === 'string' && reset.test(code)) return true
+    if (typeof message === 'string' && reset.test(message)) return true
+  }
+  return false
+}
+
+async function readBalanceResponse(
+  url: string,
+  headers: Record<string, string>,
+  fetcher: Fetcher,
+  signal: AbortSignal
+) {
+  // Retry only the interrupted GET, within the original deadline.
+  for (let attempt = 0; ; attempt++) {
+    let res: Awaited<ReturnType<Fetcher>> | undefined
+    try {
+      res = await fetcher(url, { headers, signal })
+      return { res, body: await res.text() }
+    } catch (error) {
+      if (signal.aborted) throw Error('连接超时，请稍后刷新')
+      if (res && !res.ok) throw Error(`HTTP ${res.status}`)
+      if (!isConnectionReset(error)) throw error
+      if (attempt > 0) throw Error('连接中断，请稍后刷新')
+      await new Promise((resolve) => setTimeout(resolve, retryDelayMs))
+      if (signal.aborted) throw Error('连接超时，请稍后刷新')
+    }
+  }
+}
 
 async function request(
   url: string,
@@ -101,8 +138,7 @@ async function request(
   const timer = setTimeout(() => ctrl.abort(), timeoutMs)
   const start = Date.now()
   try {
-    const res = await fetcher(url, { headers, signal: ctrl.signal })
-    const body = await res.text()
+    const { res, body } = await readBalanceResponse(url, headers, fetcher, ctrl.signal)
     let data: unknown
     try {
       data = JSON.parse(body)

@@ -25,7 +25,7 @@ function feedback(message = '', error = false) {
 
 function update(next: AppState) {
   state = next
-  const { accounts, settings } = next
+  const { accounts } = next
   const alerts = byId('alerts')
   alerts.replaceChildren()
   for (const key of ['claude', 'codex'] as const) {
@@ -45,12 +45,7 @@ function update(next: AppState) {
     alerts.append(element('p', 'danger', '系统安全存储不可用，当前无法保存 API Key。'))
   const count = accounts.filter((a) => a.monitored).length
   byId('schedule').textContent = accounts.length
-    ? '放哨 ' +
-      count +
-      '/' +
-      accounts.length +
-      ' · ' +
-      (settings.autoRefresh ? '每 ' + settings.refreshMinutes + ' 分钟巡查' : '手动刷新')
+    ? `已监控 ${count}/${accounts.length} 个账户`
     : ''
   const overview = byId('overview')
   overview.hidden = !editor.hidden
@@ -212,13 +207,12 @@ cards.onclick = async (event) => {
 editor.onsubmit = (event) => {
   event.preventDefault()
   if (!draft || busy) return
-  let values: ReturnType<typeof draft>
+  let input: ReturnType<typeof draft>
   try {
-    values = draft()
+    input = draft()
   } catch (error) {
     return feedback(error instanceof Error ? error.message : String(error), true)
   }
-  const { input, refreshMinutes } = values
   if (editing && !state.accounts.some((a) => a.id === editing?.id))
     return feedback('账户已删除，请关闭编辑页。', true)
   void run(async () => {
@@ -229,13 +223,6 @@ editor.onsubmit = (event) => {
       const saved = await plugin.request('account.save', input)
       update(saved)
       closeEditor()
-      if (refreshMinutes !== null && refreshMinutes !== saved.settings.refreshMinutes) {
-        try {
-          update(await plugin.request('settings.save', { refreshMinutes }))
-        } catch {
-          feedback('账户已保存，刷新间隔更新失败，请重新编辑。', true)
-        }
-      }
     } finally {
       label.textContent = text
     }
