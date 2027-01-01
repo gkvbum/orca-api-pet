@@ -80,6 +80,24 @@ test('shows stored balances in the left status bar on activation', async () => {
   await worker.deactivate()
 })
 
+test('defaults to a logo and cartridges but respects an explicit text preference', async () => {
+  for (const [settings, expected] of [
+    [{}, '\u{FDE20} 🐂：$110 \u{FDE22}\u{FDE22}'],
+    [{ showBrandLogos: false }, 'Codex 🐂：$110'],
+  ] as const) {
+    const host = mockHost({
+      settings,
+      storage: { accounts: [account({ target: 'codex' })], last: { 'acc-1': ok(110) } },
+    })
+    const worker = await mountWorker(main, { host })
+    try {
+      assert.equal(statusBarUpdates(host).at(-1).text, expected)
+    } finally {
+      await worker.deactivate()
+    }
+  }
+})
+
 test('uses the saved logo setting while retaining account names and failure indicators', async () => {
   const host = mockHost({
     settings: { showBrandLogos: true },

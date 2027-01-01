@@ -48,7 +48,7 @@ const DEFAULT_SETTINGS: Settings = {
   threshold: 5,
   notifications: true,
   showAccountNames: true,
-  showBrandLogos: false,
+  showBrandLogos: true,
 }
 
 let cleanup: (() => void) | null = null
@@ -129,7 +129,8 @@ function normalizeSettings(raw: unknown): Settings {
         : DEFAULT_SETTINGS.threshold,
     notifications: r.notifications !== false,
     showAccountNames: r.showAccountNames !== false,
-    showBrandLogos: r.showBrandLogos === true,
+    showBrandLogos:
+      typeof r.showBrandLogos === 'boolean' ? r.showBrandLogos : DEFAULT_SETTINGS.showBrandLogos,
   }
 }
 

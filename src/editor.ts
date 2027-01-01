@@ -86,8 +86,18 @@ const MODEL_DEFAULT_OPTION = { value: MODEL_DEFAULT_VALUE, label: '默认（全�
 const CLAUDE_MODEL_OPTIONS: readonly { value: string; label: string }[] = [
   MODEL_DEFAULT_OPTION,
   { value: 'claude-opus-5-6', label: 'claude-opus-5-6' },
+  { value: 'claude-opus-5-5', label: 'claude-opus-5-5' },
+  { value: 'claude-opus-5', label: 'claude-opus-5' },
+  { value: 'claude-opus-4-8', label: 'claude-opus-4-8' },
+  { value: 'claude-opus-4-7', label: 'claude-opus-4-7' },
+  { value: 'claude-opus-4-6', label: 'claude-opus-4-6' },
   { value: 'claude-sonnet-5-6', label: 'claude-sonnet-5-6' },
+  { value: 'claude-sonnet-5-5', label: 'claude-sonnet-5-5' },
+  { value: 'claude-sonnet-5', label: 'claude-sonnet-5' },
+  { value: 'claude-sonnet-4-6', label: 'claude-sonnet-4-6' },
   { value: 'claude-fable-5-2', label: 'claude-fable-5-2' },
+  { value: 'claude-fable-5-1', label: 'claude-fable-5-1' },
+  { value: 'claude-fable-5', label: 'claude-fable-5' },
   { value: 'claude-haiku-5-5', label: 'claude-haiku-5-5' },
 ]
 const CODEX_MODEL_OPTIONS: readonly { value: string; label: string }[] = [
@@ -95,7 +105,11 @@ const CODEX_MODEL_OPTIONS: readonly { value: string; label: string }[] = [
   { value: 'gpt-6.3-astra', label: 'gpt-6.3-astra' },
   { value: 'gpt-6.2-astra', label: 'gpt-6.2-astra' },
   { value: 'gpt-6.2-sol', label: 'gpt-6.2-sol' },
+  { value: 'gpt-6.1-sol', label: 'gpt-6.1-sol' },
+  { value: 'gpt-6-sol', label: 'gpt-6-sol' },
+  { value: 'gpt-6-astra', label: 'gpt-6-astra' },
   { value: 'gpt-5.6-sol', label: 'gpt-5.6-sol' },
+  { value: 'codex-auto-review', label: 'codex-auto-review' },
 ]
 
 // Keeps a saved model that is not in the preset list selectable instead of showing a blank box.
