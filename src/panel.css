@@ -499,6 +499,12 @@ h3 {
   grid-template-columns: repeat(auto-fit, minmax(min(142px, 100%), 1fr));
   gap: 8px;
 }
+#claude {
+  display: block;
+}
+#claudeModels {
+  grid-template-columns: repeat(auto-fit, minmax(min(158px, 100%), 1fr));
+}
 label {
   display: grid;
   gap: 4px;

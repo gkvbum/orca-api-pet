@@ -38,15 +38,22 @@ test('merges Claude Code settings without losing hooks or unrelated env', () => 
   const out = JSON.parse(
     mergeClaudeSettings(
       existing,
-      { baseUrl: 'https://apinebula.ai/v1/', claudeModels: { sonnet: 'claude-opus-5-6' } },
+      { baseUrl: 'https://apinebula.ai/v1/', claudeModels: ['claude-opus-5-6', 'claude-sonnet-5'] },
       'sk-new-key'
     )
   )
   assert.equal(out.env.ANTHROPIC_BASE_URL, 'https://apinebula.ai')
   assert.equal(out.env.ANTHROPIC_AUTH_TOKEN, 'sk-new-key')
-  assert.equal(out.env.ANTHROPIC_DEFAULT_SONNET_MODEL, 'claude-opus-5-6')
-  assert.equal(out.env.ANTHROPIC_DEFAULT_SONNET_MODEL_NAME, 'claude-opus-5-6')
+  assert.equal(out.env.ANTHROPIC_DEFAULT_SONNET_MODEL, undefined)
+  assert.equal(out.env.ANTHROPIC_DEFAULT_SONNET_MODEL_NAME, undefined)
   assert.equal(out.env.ANTHROPIC_DEFAULT_OPUS_MODEL, undefined)
+  assert.deepEqual(out.modelPicker, {
+    replaceBuiltInOptions: true,
+    options: [
+      { model: 'claude-opus-5-6', label: 'Opus 5.6' },
+      { model: 'claude-sonnet-5', label: 'Sonnet 5' },
+    ],
+  })
   assert.equal(out.env.KEEP_ME, '1')
   assert.deepEqual(out.hooks, { Stop: [{ command: 'notify' }] })
   assert.deepEqual(out.permissions, { deny: ['Grep'] })

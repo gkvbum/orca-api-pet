@@ -3,14 +3,11 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { Account, ClaudeModelMap, CodingTarget } from './protocol'
+import { claudeModelLabel } from './models'
+import type { Account, CodingTarget } from './protocol'
 
-export const CLAUDE_MODEL_TIERS: readonly (keyof ClaudeModelMap)[] = [
-  'sonnet',
-  'opus',
-  'fable',
-  'haiku',
-]
+// Legacy tier env keys are cleared whenever a Claude account is applied or disabled.
+const CLAUDE_MODEL_TIERS = ['sonnet', 'opus', 'fable', 'haiku'] as const
 
 const CLAUDE_PROXY_ENV_KEYS: readonly string[] = [
   'ANTHROPIC_BASE_URL',
@@ -67,21 +64,21 @@ export function mergeClaudeSettings(
     Object.assign(root, parsed as Record<string, unknown>)
   }
   const env = { ...asRecord(root.env) }
+  for (const name of CLAUDE_PROXY_ENV_KEYS) delete env[name]
   env.ANTHROPIC_BASE_URL = claudeBaseUrl(account.baseUrl)
   env.ANTHROPIC_AUTH_TOKEN = key
-  const models = account.claudeModels ?? {}
-  for (const tier of CLAUDE_MODEL_TIERS) {
-    const name = `ANTHROPIC_DEFAULT_${tier.toUpperCase()}_MODEL`
-    const value = String(models[tier] ?? '').trim()
-    if (value) {
-      env[name] = value
-      env[`${name}_NAME`] = value
-    } else {
-      delete env[name]
-      delete env[`${name}_NAME`]
-    }
-  }
   root.env = env
+  const models = (account.claudeModels ?? [])
+    .map((model) => String(model ?? '').trim())
+    .filter(Boolean)
+  if (models.length) {
+    root.modelPicker = {
+      replaceBuiltInOptions: true,
+      options: models.map((model) => ({ model, label: claudeModelLabel(model) })),
+    }
+  } else {
+    delete root.modelPicker
+  }
   return JSON.stringify(root, null, 2) + '\n'
 }
 
@@ -276,6 +273,7 @@ export function clearClaudeProxy(existing: string | null): string {
   const env = { ...asRecord(root.env) }
   for (const key of CLAUDE_PROXY_ENV_KEYS) delete env[key]
   root.env = env
+  delete root.modelPicker
   return JSON.stringify(root, null, 2) + '\n'
 }
 

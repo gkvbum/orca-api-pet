@@ -281,17 +281,24 @@ test('saving a Claude Code account writes settings.json, keeps other settings an
         apiKey: 'sk-claude-key',
         monitored: false,
         target: 'claude',
-        claudeModels: { sonnet: 'claude-opus-5-6' },
+        claudeModels: ['claude-opus-5-6', 'claude-sonnet-5'],
       })
       const saved = state.accounts[0]
       assert.equal(saved.target, 'claude')
       assert.equal(state.active.claude, saved.id)
+      assert.deepEqual(saved.claudeModels, ['claude-opus-5-6', 'claude-sonnet-5'])
       assert.deepEqual(state.configErrors, {})
       const body = JSON.parse(fs.readFileSync(path.join(claudeDir, 'settings.json'), 'utf8'))
       assert.equal(body.env.ANTHROPIC_BASE_URL, 'https://apinebula.ai')
       assert.equal(body.env.ANTHROPIC_AUTH_TOKEN, 'sk-claude-key')
-      assert.equal(body.env.ANTHROPIC_DEFAULT_SONNET_MODEL, 'claude-opus-5-6')
-      assert.equal(body.env.ANTHROPIC_DEFAULT_SONNET_MODEL_NAME, 'claude-opus-5-6')
+      assert.equal(body.env.ANTHROPIC_DEFAULT_SONNET_MODEL, undefined)
+      assert.deepEqual(body.modelPicker, {
+        replaceBuiltInOptions: true,
+        options: [
+          { model: 'claude-opus-5-6', label: 'Opus 5.6' },
+          { model: 'claude-sonnet-5', label: 'Sonnet 5' },
+        ],
+      })
       assert.equal(body.env.KEEP, '1')
       assert.deepEqual(body.hooks, { Stop: [{ command: 'notify' }] })
       assert.ok(fs.existsSync(path.join(claudeDir, 'settings.json.api-pet.bak')))

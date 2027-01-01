@@ -13,7 +13,6 @@ import type {
   AppState,
   AuthMode,
   BalanceOk,
-  ClaudeModelMap,
   CodingTarget,
   CurrencyCode,
   ProviderId,
@@ -29,7 +28,7 @@ const STORAGE_ERRORS = 'errors'
 const STORAGE_ACTIVE = 'activeProviders'
 const SECRET_PREFIX = 'apikey:'
 const TARGETS: CodingTarget[] = ['claude', 'codex']
-const CLAUDE_TIERS: (keyof ClaudeModelMap)[] = ['sonnet', 'opus', 'fable', 'haiku']
+const LEGACY_CLAUDE_MODEL_TIERS = ['haiku', 'sonnet', 'opus', 'fable'] as const
 const MINUTE_MS = 60000
 const STARTUP_DELAY_MS = 1200
 const PROVIDERS: ProviderId[] = [
@@ -82,18 +81,21 @@ function normalizeTarget(value: unknown): CodingTarget | null {
   return value === 'claude' || value === 'codex' ? value : null
 }
 
-function normalizeClaudeModels(raw: unknown): ClaudeModelMap | undefined {
-  const r = asRecord(raw)
-  const out: ClaudeModelMap = {}
-  let any = false
-  for (const tier of CLAUDE_TIERS) {
-    const value = typeof r[tier] === 'string' ? r[tier].trim().slice(0, 120) : ''
-    if (value) {
-      out[tier] = value
-      any = true
-    }
+function normalizeClaudeModels(raw: unknown): string[] | undefined {
+  const out: string[] = []
+  const add = (value: unknown): void => {
+    if (typeof value !== 'string') return
+    const clean = value.trim().slice(0, 120)
+    if (clean && !out.includes(clean)) out.push(clean)
   }
-  return any ? out : undefined
+  if (Array.isArray(raw)) {
+    for (const value of raw) add(value)
+  } else if (raw && typeof raw === 'object') {
+    // Accounts saved before multi-select stored one model per Claude tier; keep their models as picker rows.
+    const legacy = raw as Record<string, unknown>
+    for (const tier of LEGACY_CLAUDE_MODEL_TIERS) add(legacy[tier])
+  }
+  return out.length ? out : undefined
 }
 
 function normalizeActive(raw: unknown): ActiveProviders {

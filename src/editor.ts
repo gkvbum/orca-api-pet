@@ -1,4 +1,5 @@
 import { PRESETS } from './queries.ts'
+import { CLAUDE_MODEL_PRESETS } from './models.ts'
 import type {
   AccountInput,
   AccountView,
@@ -25,10 +26,7 @@ type FormState = {
   jsonPath: string
   authMode: AuthMode
   target: FormTarget
-  claudeSonnet: string
-  claudeOpus: string
-  claudeFable: string
-  claudeHaiku: string
+  claudeModels: string[]
   codexModel: string
   codexReviewModel: string
 }
@@ -48,10 +46,7 @@ function emptyForm(refreshMinutes: string): FormState {
     jsonPath: 'data.balance',
     authMode: 'bearer',
     target: 'none',
-    claudeSonnet: '',
-    claudeOpus: '',
-    claudeFable: '',
-    claudeHaiku: '',
+    claudeModels: [],
     codexModel: '',
     codexReviewModel: '',
   }
@@ -83,23 +78,6 @@ const TARGET_OPTIONS: readonly { value: FormTarget; label: string }[] = [
 ]
 const MODEL_DEFAULT_VALUE = '__default__'
 const MODEL_DEFAULT_OPTION = { value: MODEL_DEFAULT_VALUE, label: '默认（全部）' }
-const CLAUDE_MODEL_OPTIONS: readonly { value: string; label: string }[] = [
-  MODEL_DEFAULT_OPTION,
-  { value: 'claude-opus-5-6', label: 'claude-opus-5-6' },
-  { value: 'claude-opus-5-5', label: 'claude-opus-5-5' },
-  { value: 'claude-opus-5', label: 'claude-opus-5' },
-  { value: 'claude-opus-4-8', label: 'claude-opus-4-8' },
-  { value: 'claude-opus-4-7', label: 'claude-opus-4-7' },
-  { value: 'claude-opus-4-6', label: 'claude-opus-4-6' },
-  { value: 'claude-sonnet-5-6', label: 'claude-sonnet-5-6' },
-  { value: 'claude-sonnet-5-5', label: 'claude-sonnet-5-5' },
-  { value: 'claude-sonnet-5', label: 'claude-sonnet-5' },
-  { value: 'claude-sonnet-4-6', label: 'claude-sonnet-4-6' },
-  { value: 'claude-fable-5-2', label: 'claude-fable-5-2' },
-  { value: 'claude-fable-5-1', label: 'claude-fable-5-1' },
-  { value: 'claude-fable-5', label: 'claude-fable-5' },
-  { value: 'claude-haiku-5-5', label: 'claude-haiku-5-5' },
-]
 const CODEX_MODEL_OPTIONS: readonly { value: string; label: string }[] = [
   MODEL_DEFAULT_OPTION,
   { value: 'gpt-6.3-astra', label: 'gpt-6.3-astra' },
@@ -151,10 +129,7 @@ export function formFor(account?: AccountView): FormState {
     jsonPath: account.jsonPath ?? 'data.balance',
     authMode: account.authMode ?? 'bearer',
     target: account.target ?? 'none',
-    claudeSonnet: account.claudeModels?.sonnet ?? '',
-    claudeOpus: account.claudeModels?.opus ?? '',
-    claudeFable: account.claudeModels?.fable ?? '',
-    claudeHaiku: account.claudeModels?.haiku ?? '',
+    claudeModels: [...(account.claudeModels ?? [])],
     codexModel: account.codexModel ?? '',
     codexReviewModel: account.codexReviewModel ?? '',
   }
@@ -188,12 +163,10 @@ export function accountInput(form: FormState) {
     input.authMode = form.authMode
   }
   if (form.target === 'claude') {
-    const models: NonNullable<AccountInput['claudeModels']> = {}
-    if (form.claudeSonnet.trim()) models.sonnet = form.claudeSonnet.trim()
-    if (form.claudeOpus.trim()) models.opus = form.claudeOpus.trim()
-    if (form.claudeFable.trim()) models.fable = form.claudeFable.trim()
-    if (form.claudeHaiku.trim()) models.haiku = form.claudeHaiku.trim()
-    input.claudeModels = models
+    const seen = new Set<string>()
+    input.claudeModels = form.claudeModels
+      .map((model) => model.trim())
+      .filter((model) => model && !seen.has(model) && seen.add(model))
   } else if (form.target === 'codex') {
     input.codexModel = form.codexModel.trim()
     input.codexReviewModel = form.codexReviewModel.trim()
@@ -221,29 +194,58 @@ export function editorFor(form: HTMLFormElement, state: AppState, account?: Acco
   options('authMode', AUTH_OPTIONS)
   options('currency', CURRENCY_OPTIONS)
   options('target', TARGET_OPTIONS)
-  const modelFields = [
-    'claudeSonnet',
-    'claudeOpus',
-    'claudeFable',
-    'claudeHaiku',
-    'codexModel',
-    'codexReviewModel',
-  ] as const
+  const modelFields = ['codexModel', 'codexReviewModel'] as const
   for (const key of modelFields) {
-    options(
-      key,
-      modelOptions(
-        key.startsWith('claude') ? CLAUDE_MODEL_OPTIONS : CODEX_MODEL_OPTIONS,
-        draft[key]
-      )
-    )
+    options(key, modelOptions(CODEX_MODEL_OPTIONS, draft[key]))
     draft[key] = modelValue(draft[key])
   }
   for (const key of Object.keys(draft) as (keyof FormState)[]) {
-    if (key === 'id') continue
+    if (key === 'id' || key === 'claudeModels') continue
     if (key === 'monitored') (control(key) as HTMLInputElement).checked = draft.monitored
     else control(key).value = draft[key]
   }
+  const claudeBox = document.getElementById('claudeModels')!
+  const claudeAll = document.getElementById('claudeAllModels') as HTMLInputElement
+  const claudeOrder = document.getElementById('claudeModelOrder')!
+  let claudeSelected = [...draft.claudeModels]
+  const claudeChoices = () => [
+    ...CLAUDE_MODEL_PRESETS,
+    ...claudeSelected.filter((model) => !CLAUDE_MODEL_PRESETS.includes(model)),
+  ]
+  function syncClaudeChoices() {
+    const all = claudeChoices()
+    for (const input of claudeBox.querySelectorAll<HTMLInputElement>('input[type=checkbox]')) {
+      input.checked = claudeSelected.includes(input.value)
+    }
+    claudeAll.checked = all.length > 0 && all.every((model) => claudeSelected.includes(model))
+    claudeOrder.textContent = claudeSelected.length
+      ? '聊天中的选择顺序：' + claudeSelected.join(' → ')
+      : '未选择模型；聊天中将只保留默认模型'
+  }
+  claudeBox.replaceChildren(
+    ...claudeChoices().map((model) => {
+      const row = document.createElement('label')
+      row.className = 'check'
+      const input = document.createElement('input')
+      input.type = 'checkbox'
+      input.value = model
+      input.onchange = () => {
+        if (input.checked) {
+          if (!claudeSelected.includes(model)) claudeSelected.push(model)
+        } else {
+          claudeSelected = claudeSelected.filter((item) => item !== model)
+        }
+        syncClaudeChoices()
+      }
+      row.append(input, document.createTextNode(model))
+      return row
+    })
+  )
+  claudeAll.onchange = () => {
+    claudeSelected = claudeAll.checked ? [...claudeChoices()] : []
+    syncClaudeChoices()
+  }
+  syncClaudeChoices()
   const keyField = control('apiKey') as HTMLInputElement
   keyField.placeholder = account?.hasKey ? '留空保留现有密钥' : 'sk-…'
   keyField.required = !account
@@ -289,6 +291,7 @@ export function editorFor(form: HTMLFormElement, state: AppState, account?: Acco
       if (key !== 'monitored' && typeof value === 'string' && Object.hasOwn(next, key))
         Object.assign(next, { [key]: value })
     })
+    next.claudeModels = [...claudeSelected]
     for (const key of modelFields) next[key] = pickedModel(next[key])
     return accountInput(next)
   }

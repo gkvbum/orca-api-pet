@@ -50,10 +50,11 @@
           <h3>模型配置</h3>
           <label>AI 类型<select name="target"></select></label>
           <div class="fields" id="claude">
-            <label>Sonnet 模型<select name="claudeSonnet"></select></label>
-            <label>Opus 模型<select name="claudeOpus"></select></label>
-            <label>Fable 模型<select name="claudeFable"></select></label>
-            <label>Haiku 模型<select name="claudeHaiku"></select></label>
+            <label class="check"
+              ><input type="checkbox" id="claudeAllModels" />全选（从最低档到最高档）</label
+            >
+            <div id="claudeModels" class="fields claude-models"></div>
+            <p id="claudeModelOrder"></p>
           </div>
           <div class="fields" id="codex">
             <label>Codex 模型<select name="codexModel"></select></label>

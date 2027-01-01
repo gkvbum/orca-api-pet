@@ -13,12 +13,7 @@ export type AuthMode = 'bearer' | 'api-key' | 'x-api-key' | 'query'
 export type CurrencyCode = 'CNY' | 'USD'
 export type CodingTarget = 'claude' | 'codex'
 
-export type ClaudeModelMap = {
-  sonnet?: string
-  opus?: string
-  fable?: string
-  haiku?: string
-}
+export type ClaudeModelSelection = string[]
 
 export type Account = {
   id: string
@@ -35,7 +30,7 @@ export type Account = {
   authMode?: AuthMode
   /** Which CLI this account configures; null/absent means balance-only. */
   target?: CodingTarget | null
-  claudeModels?: ClaudeModelMap
+  claudeModels?: ClaudeModelSelection
   codexModel?: string
   codexReviewModel?: string
 }
@@ -91,7 +86,7 @@ export type AccountInput = {
   jsonPath?: string
   authMode?: AuthMode
   target?: CodingTarget | null
-  claudeModels?: ClaudeModelMap
+  claudeModels?: ClaudeModelSelection
   codexModel?: string
   codexReviewModel?: string
 }

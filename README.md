@@ -42,7 +42,7 @@ orca plugin install gkvbum/orca-api-pet
 **Claude Code 和 Codex 可以同时开启，每种类型只能启用一个账户。** 切换同类型账户只替换该类型的配置。关闭一种代理不会关闭另一种。余额监控开关独立于代理开关。
 
 - 新建带 AI 类型的账户并选择「保存并应用」会写入对应配置。切换已有账户时，点击子弹并确认上膛。彩色子弹表示已上膛，再次点击即可退膛。上膛期间枪口持续闪动，仅表示代理启用，不代表正在请求接口或消耗余额。系统启用减少动态效果时静态显示。修改当前账户的密钥、地址或模型也会更新配置。
-- Claude Code 使用 `~/.claude/settings.json` 下的 `env`，写入地址、令牌和所选模型映射。关闭时移除相关环境变量。
+- Claude Code 使用 `~/.claude/settings.json` 下的 `env` 写入地址和令牌，并把所选模型按选择顺序写入 `modelPicker.options`。关闭时移除相关环境变量和模型选择器配置。
 - Codex 使用 `~/.codex/config.toml` 下的 `model_providers.custom`，写入地址、令牌和所选模型。关闭时恢复 `model_provider = "openai"` 并移除相关代理字段。
 - 启用代理会将密钥写入 CLI 的本地配置文件。配置文件及旁边的 `.api-pet.bak` 和 `.api-pet-original.bak` 备份可能含明文密钥，请妥善保管。关闭代理会清理代理字段，不会自动恢复旧备份。
 

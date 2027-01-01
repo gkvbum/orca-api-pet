@@ -135,10 +135,10 @@ test('only explicit intervals populate the field and clearing it restores inheri
   }
 })
 
-test('saved Claude models and the existing key survive an edit', () => {
+test('saved Claude models keep their selection order and the existing key survives an edit', () => {
   const account = makeAccount({
     target: 'claude',
-    claudeModels: { sonnet: 'user-model', haiku: 'h' },
+    claudeModels: ['claude-opus-5-6', 'user-model', 'claude-haiku-5-5'],
   })
   const draft = formFor(account)
   const input = accountInput({ ...draft, refreshMinutes: '15' })
@@ -146,6 +146,15 @@ test('saved Claude models and the existing key survive an edit', () => {
   assert.equal(input.refreshMinutes, 15)
   assert.equal(input.id, account.id)
   assert.equal('apiKey' in input, false)
+})
+
+test('Claude model selection deduplicates while preserving the pick order', () => {
+  const draft = formFor(makeAccount({ target: 'claude' }))
+  const input = accountInput({
+    ...draft,
+    claudeModels: ['claude-sonnet-5', 'claude-haiku-5-5', 'claude-sonnet-5'],
+  })
+  assert.deepEqual(input.claudeModels, ['claude-sonnet-5', 'claude-haiku-5-5'])
 })
 
 test('custom billing and Codex model settings round trip independently', () => {
