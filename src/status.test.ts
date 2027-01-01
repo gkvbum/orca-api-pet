@@ -124,7 +124,8 @@ test('uses brand names once per consecutive group when account names are hidden'
   assert.match(view.tooltip, /Claude A · 已连接 · \$3/)
 })
 
-test('uses a single logo per adjacent group and keeps brand names in the tooltip', () => {
+test('uses a single logo per adjacent group and hides names and balances in logo mode', () => {
+  const glyph = '\u{FDE22}'
   const accounts = [
     account({ id: 'a', target: 'codex' }),
     account({ id: 'b', target: 'claude' }),
@@ -133,14 +134,17 @@ test('uses a single logo per adjacent group and keeps brand names in the tooltip
   ]
   const view = describeStatusBar(
     accounts,
-    { a: ok(1), b: ok(2), c: ok(3), d: ok(4) },
+    { a: ok(100), b: ok(150), c: ok(200), d: ok(250) },
     {},
     null,
     { ...settings, showAccountNames: false, showBrandLogos: true }
   )
-  assert.equal(view.text, '\u{FDE20} $1 · \u{FDE21} $2 / $3 · $4')
-  assert.match(view.tooltip, /Codex A · 已连接 · \$1/)
-  assert.match(view.tooltip, /Claude A · 已连接 · \$3/)
+  assert.equal(
+    view.text,
+    `\u{FDE20} ${glyph.repeat(2)} · \u{FDE21} ${glyph.repeat(3)} / ${glyph.repeat(4)} · $250`
+  )
+  assert.match(view.tooltip, /Codex A · 已连接 · \$100/)
+  assert.match(view.tooltip, /Claude A · 已连接 · \$200/)
 })
 
 test('counts complete rounds without turning missing or invalid data into an empty rack', () => {
@@ -154,22 +158,31 @@ test('counts complete rounds without turning missing or invalid data into an emp
   assert.equal(roundCount(550), 11)
 })
 
-test('renders rounds in logo mode and prioritizes balances and errors over decoration', () => {
+test('renders only logos and rounds in logo mode and keeps details in the tooltip', () => {
   const glyph = '\u{FDE22}'
-  const options = { ...settings, showAccountNames: false, showBrandLogos: true }
-  const accounts = [account({ id: 'a' }), account({ id: 'b', currency: 'CNY' })]
+  const options = { ...settings, showBrandLogos: true }
+  const accounts = [
+    account({ id: 'a', target: 'codex' }),
+    account({ id: 'b', target: 'claude', currency: 'CNY' }),
+  ]
   const last = { a: ok(500), b: ok(50) }
   const full = describeStatusBar(accounts, last, {}, null, options)
-  assert.equal(full.text, `$500 ${glyph.repeat(10)} · ¥50 ${glyph}`)
+  assert.equal(full.text, `\u{FDE20} ${glyph.repeat(10)} · \u{FDE21} ${glyph}`)
+  assert.match(full.tooltip, /Codex A · 已连接 · \$500/)
+  assert.match(full.tooltip, /Claude A · 已连接 · ¥50/)
   const errors = { a: { error: 'HTTP 500', time: last.a.time } }
-  assert.equal(describeStatusBar(accounts, last, errors, null, options).text, `⚠ $500 · ¥50 ${glyph}`)
+  assert.equal(describeStatusBar(accounts, last, errors, null, options).text, `\u{FDE20} ⚠ · \u{FDE21} ${glyph}`)
   const large = describeStatusBar(accounts, { a: ok(550), b: ok(49.99) }, {}, null, options)
-  assert.equal(large.text, `$550 ${glyph}×11 · ¥49`)
-  const three = Array.from({ length: 3 }, () => accounts[0])
-  const compact = describeStatusBar(three, last, {}, null, options)
-  assert.equal(compact.text, Array(3).fill(`$500 ${glyph}×10`).join(' · '))
-  const six = describeStatusBar([...three, ...three], last, {}, null, options)
-  assert.equal(six.text, Array(6).fill('$500').join(' · '))
+  assert.equal(large.text, `\u{FDE20} ${glyph}×11 · \u{FDE21}`)
+  const six = Array.from({ length: 6 }, (_, i) => account({ id: `m${i}`, target: 'codex' }))
+  const sixLast = Object.fromEntries(six.map((item) => [item.id, ok(500)]))
+  const compact = describeStatusBar(six, sixLast, {}, null, options)
+  assert.equal(compact.text, `\u{FDE20} ${Array(6).fill(`${glyph}×10`).join(' / ')}`)
+  const twelve = Array.from({ length: 12 }, (_, i) => account({ id: `n${i}`, target: 'claude' }))
+  const twelveLast = Object.fromEntries(twelve.map((item) => [item.id, ok(500)]))
+  const capped = describeStatusBar(twelve, twelveLast, {}, null, options)
+  assert.equal(capped.text.length, 64)
+  assert.ok(capped.text.endsWith('…'))
 })
 
 test('never cuts a logo in half at the status bar limit', () => {

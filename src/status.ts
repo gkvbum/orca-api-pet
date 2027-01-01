@@ -146,13 +146,36 @@ export function describeStatusBar(
     })
     return groups.join(' · ')
   }
-  // Drop decorative marks before dropping a name or cutting off a balance.
-  let text = formatGroups(showNames, settings.showBrandLogos ? 'full' : 'none')
-  if (text.length > 64 && settings.showBrandLogos) {
-    text = formatGroups(showNames, 'compact')
-    if (text.length > 64) text = formatGroups(showNames, 'none')
+  // Logo mode is compact at a glance: just brand logos and live rounds, with details in the tooltip.
+  function formatLogoGroups(marks: 'full' | 'compact'): string {
+    const groups: string[] = []
+    let previous = ''
+    statuses.forEach((status, index) => {
+      const label = targetName(monitored[index], true)
+      let value = ''
+      if (!label) value = status.title
+      else if (status.failed) value = '⚠'
+      else if (status.hasBalance) {
+        const count = roundCount(last[monitored[index].id].balance)
+        value = roundMarks(count, marks === 'compact').trim()
+      }
+      if (label && label === previous) {
+        if (value) groups[groups.length - 1] += ` / ${value}`
+      } else groups.push(label ? (value ? `${label} ${value}` : label) : value)
+      previous = label
+    })
+    return groups.join(' · ')
   }
-  if (text.length > 64) text = truncate(formatGroups(false, 'none'), 64)
+  // Drop decorative marks before dropping a name or cutting off a balance.
+  let text: string
+  if (settings.showBrandLogos) {
+    text = formatLogoGroups('full')
+    if (text.length > 64) text = formatLogoGroups('compact')
+    if (text.length > 64) text = truncate(text, 64)
+  } else {
+    text = formatGroups(showNames, 'none')
+    if (text.length > 64) text = truncate(formatGroups(false, 'none'), 64)
+  }
 
   // Keep the default grey-white colour: red and warning tones made balances harder to read.
   const tone: StatusBarTone = 'neutral'
