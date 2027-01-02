@@ -117,6 +117,20 @@ try {
   assert.deepEqual(await fire(), ['a', 'c'])
   assert.equal(await page.locator('.alert').count(), 4)
   assert.equal(await page.locator('article[data-id=b] .rack img').count(), 0)
+  assert.deepEqual(
+    await page.locator('.rack img').evaluateAll((rounds) => [
+      ...new Set(rounds.map((img) => img.getAttribute('src'))),
+    ]),
+    ['../assets/kit/round.png']
+  )
+  const marker = (slot) =>
+    page.locator(slot).evaluate((el) => getComputedStyle(el, '::after').backgroundColor)
+  const markers = await Promise.all([
+    marker('[data-id=a] .rack .alert'),
+    marker('[data-id=a] .rack span:nth-child(2)'),
+    marker('[data-id=c] .rack span:nth-child(3)'),
+  ])
+  assert.equal(new Set(markers).size, 3)
   assert.equal(
     await page.locator('img').evaluateAll((els) => els.every((el) => el.naturalWidth > 0)),
     true

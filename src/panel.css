@@ -5,24 +5,29 @@
   color-scheme: dark;
   --base: #0d111a;
   --surface: #1a202c;
-  --text: #f1f4fb;
+  --text: #cbd0db;
+  --tooltip-bg: #f1f4fb;
   --sub: #a2b0c4;
   --edge: #323c4f;
   --red: #ff818c;
   --orange: #ff9a5e;
   --violet: #b3a2ff;
   --hover: #8999c62b;
+  --icon-tone: brightness(0.69) saturate(0.78);
+  --round-tone: brightness(0.73);
 }
 :root.light {
   color-scheme: light;
   --base: #edf1f7;
   --surface: #fff;
   --text: #151e2c;
+  --tooltip-bg: #151e2c;
   --sub: #53637b;
   --edge: #cbd4e1;
   --red: #b01832;
   --orange: #af4812;
   --violet: #5941c3;
+  --icon-tone: brightness(0.77) saturate(0.78);
 }
 [hidden],
 :empty:is(#alerts, #notice, #config-hint, small) {
@@ -140,7 +145,7 @@ button.icon:hover,
   position: fixed;
   pointer-events: none;
   z-index: 2;
-  background: var(--text);
+  background: var(--tooltip-bg);
   color: var(--base);
   border-radius: 6px;
   padding: 5px 10px;
@@ -228,9 +233,22 @@ button.icon:hover,
 .edit img {
   width: 17px;
 }
+#add img,
+.proxy img:first-child,
+.identity > img,
+.watch img,
+.edit img {
+  filter: var(--icon-tone);
+}
+/* Dim only the cartridge artwork, not its slot or card. */
+.proxy img:last-child,
+.chamber img,
+.rack img {
+  filter: var(--round-tone);
+}
 .icon[aria-pressed='false'] img {
-  filter: grayscale(1) sepia(0.25) hue-rotate(175deg) saturate(1.9);
-  opacity: 0.58;
+  filter: grayscale(1) brightness(0.8);
+  opacity: 0.5;
 }
 .light .edit img {
   filter: brightness(0.55);
@@ -308,13 +326,16 @@ strong {
 }
 .claude .rack span:not(:empty):after {
   background: #ff9956;
+  opacity: 0.66;
 }
 .codex .rack span:not(:empty):after {
   background: #aa9cff;
+  opacity: 0.66;
 }
 .rack span.alert:after,
 .card .rack span.alert:not(:empty):after {
   background: #ff4054;
+  opacity: 0.66;
 }
 .gun {
   position: relative;
@@ -327,7 +348,7 @@ strong {
   top: 0;
   width: 87%;
   height: 127%;
-  opacity: 0.23;
+  opacity: 0.16;
   transform: rotate(-2deg);
   transform-origin: center;
 }
@@ -340,8 +361,9 @@ strong {
   position: absolute;
   left: 99%;
   top: 39%;
-  width: 11%;
-  height: 24%;
+  width: 9.5%;
+  height: 21%;
+  opacity: 0.38;
   transform: translateY(-50%);
 }
 .firing .flash {
@@ -351,7 +373,7 @@ strong {
   opacity: 1;
 }
 .firing .weapon > img {
-  opacity: 0.69;
+  opacity: 0.4;
 }
 .flame,
 .flame:before,
@@ -363,7 +385,7 @@ strong {
   display: block;
 }
 .flame {
-  filter: drop-shadow(0 0 3px #ff8421) drop-shadow(0 0 6px #ff861d);
+  filter: drop-shadow(0 0 2px #b3662a85);
 }
 .flame:before,
 .flame:after {

@@ -58,7 +58,7 @@ export function proxySummary(state: AppState, target: CodingTarget) {
   } else {
     const name = element('span', 'ellipsis', account.name)
     name.title = account.name
-    group.append(element('b', '', '上膛'), name, image('ammo/round-' + target))
+    group.append(element('b', '', '上膛'), name, image('ammo/round'))
   }
   return group
 }
@@ -96,8 +96,7 @@ function balance(account: AccountView, state: AppState) {
     rack.setAttribute('aria-label', rack.title + (low ? '，余额偏低' : ''))
     for (let i = 0; i < RACK_SIZE; i++) {
       const slot = element('span', i < warning ? 'alert' : '')
-      if (i < count)
-        slot.append(image('kit/' + (i < warning ? 'warning' : (account.target ?? 'neutral'))))
+      if (i < count) slot.append(image('kit/round'))
       rack.append(slot)
     }
     row.append(rack)
@@ -147,7 +146,7 @@ export function accountCard(account: AccountView, state: AppState) {
     title,
     action(
       'chamber',
-      'ammo/round-' + (account.target ?? 'claude'),
+      'ammo/round',
       firing ? '退膛 · 关闭代理' : '上膛 · 开启代理',
       firing
     ),
